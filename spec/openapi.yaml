@@ -1,0 +1,523 @@
+openapi: 3.0.3
+info:
+  title: StreamOps control plane
+  version: 0.1.0
+  description: >
+    Contract for what is built (docs/SPEC.md section 7, docs/PLATFORM.md section 3). Go server types and the
+    TypeScript client are generated from this file; run `make generate` after editing.
+servers:
+  - url: /api/v1
+
+paths:
+  /overview:
+    get:
+      operationId: getOverview
+      summary: Service health, throughput, lag and recent generator runs
+      responses:
+        "200":
+          description: Always returned, even when a backend is down.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Overview"}}}
+
+  /events/stream:
+    get:
+      operationId: streamEvents
+      summary: Server-sent events
+      description: >
+        Event names are `overview` (an Overview), `generator` (a GeneratorRun)
+        and `operation` (an Operation). An Overview is sent on connect.
+      responses:
+        "200":
+          description: An endless stream.
+          content: {text/event-stream: {schema: {type: string}}}
+
+  /kafka/topics:
+    get:
+      operationId: listTopics
+      parameters:
+        - {name: include_internal, in: query, schema: {type: boolean, default: false}}
+      responses:
+        "200":
+          description: All topics, by name. Not paginated.
+          content: {application/json: {schema: {$ref: "#/components/schemas/TopicList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createTopic
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CreateTopicRequest"}}}
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /kafka/topics/{topic}:
+    get:
+      operationId: getTopic
+      parameters: [{$ref: "#/components/parameters/TopicName"}]
+      responses:
+        "200":
+          description: Partitions, offsets and non-default configuration.
+          content: {application/json: {schema: {$ref: "#/components/schemas/TopicDetail"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /kafka/topics/{topic}/messages:
+    get:
+      operationId: listMessages
+      summary: Read messages without joining a consumer group
+      description: >
+        With no position, returns the newest messages. `offset` needs a
+        `partition`. `offset` and `timestamp` read forwards from that point.
+      parameters:
+        - {$ref: "#/components/parameters/TopicName"}
+        - {name: partition, in: query, schema: {type: integer, format: int32, minimum: 0}}
+        - {name: offset, in: query, schema: {type: integer, format: int64, minimum: 0}}
+        - {name: timestamp, in: query, schema: {type: string, format: date-time}}
+        - name: contains
+          in: query
+          description: >
+            Case-sensitive text to find in the key, value, or a header name or
+            value. Searches a bounded number of messages; see `scanned`.
+          schema: {type: string, maxLength: 200}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+        - name: max_value_bytes
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 1048576, default: 4096}
+      responses:
+        "200":
+          description: Newest first when no position is given, otherwise oldest first.
+          content: {application/json: {schema: {$ref: "#/components/schemas/MessageList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /kafka/groups:
+    get:
+      operationId: listGroups
+      responses:
+        "200":
+          description: All consumer groups, by name. Not paginated.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GroupList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /kafka/groups/{group}:
+    get:
+      operationId: getGroup
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Members and committed lag for each partition.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GroupDetail"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /generators:
+    get:
+      operationId: listGenerators
+      parameters:
+        - {name: cursor, in: query, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        "200":
+          description: Newest first.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GeneratorRunList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: startGenerator
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/StartGeneratorRequest"}}}
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /generators/{id}:
+    get:
+      operationId: getGenerator
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: One run.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GeneratorRun"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /generators/{id}/stop:
+    post:
+      operationId: stopGenerator
+      parameters:
+        - {$ref: "#/components/parameters/Id"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /operations/{id}:
+    get:
+      operationId: getOperation
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: Current state of the operation.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /assistant:
+    get:
+      operationId: getAssistant
+      summary: Which model answers questions, and whether it is ready
+      responses:
+        "200":
+          description: Always returned, even when the model server is down.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AssistantStatus"}}}
+
+  /assistant/chat:
+    post:
+      operationId: assistantChat
+      summary: Answer a question using read-only lookups
+      description: >
+        The response is a stream of server-sent events. `text` carries
+        {"text"}, `lookup` an AssistantLookup, `error` a Problem, and `done` an
+        empty object. The stream ends after `error` or `done`. Nothing is
+        stored; send the whole conversation each time.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ChatRequest"}}}
+      responses:
+        "200":
+          description: The answer as it is written.
+          content: {text/event-stream: {schema: {type: string}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+components:
+  parameters:
+    TopicName: {name: topic, in: path, required: true, schema: {type: string}}
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Same key and body returns the first operation. Same key, different body is a 409.
+      schema: {type: string, minLength: 8, maxLength: 128}
+
+  responses:
+    Accepted:
+      description: Queued. Follow the operation for the outcome.
+      content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}
+    Problem:
+      description: RFC 9457 problem details.
+      content: {application/problem+json: {schema: {$ref: "#/components/schemas/Problem"}}}
+
+  schemas:
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        title: {type: string}
+        status: {type: integer}
+        code:
+          type: string
+          description: >
+            Stable. One of invalid_request, not_found, forbidden_origin,
+            idempotency_conflict, conflict, busy, upstream_unavailable, internal.
+        detail: {type: string}
+        service: {type: string, description: Set when code is upstream_unavailable.}
+        field: {type: string, description: The request field at fault.}
+
+    ServiceHealth:
+      type: object
+      required: [name, status, since, checked_at]
+      properties:
+        name: {type: string, enum: [control-plane, postgres, kafka, generator]}
+        status: {type: string, enum: [up, down, unknown]}
+        since: {type: string, format: date-time, description: When this status began.}
+        checked_at: {type: string, format: date-time}
+        latency_ms: {type: number}
+        version: {type: string}
+        error: {type: string}
+
+    ThroughputPoint:
+      type: object
+      required: [at, events_per_second]
+      properties:
+        at: {type: string, format: date-time}
+        events_per_second:
+          type: number
+          nullable: true
+          description: Null when Kafka could not be read, so gaps are not shown as zero.
+
+    KafkaSummary:
+      type: object
+      required: [topics, partitions, messages, groups, total_lag, under_replicated, sampled_at]
+      properties:
+        topics: {type: integer}
+        partitions: {type: integer}
+        messages: {type: integer, format: int64, description: Retained offsets across non-internal topics.}
+        groups: {type: integer}
+        total_lag: {type: integer, format: int64}
+        under_replicated: {type: integer}
+        sampled_at: {type: string, format: date-time}
+
+    Overview:
+      type: object
+      required: [at, services, throughput, sample_interval_ms, generators]
+      properties:
+        at: {type: string, format: date-time}
+        services: {type: array, items: {$ref: "#/components/schemas/ServiceHealth"}}
+        kafka:
+          description: The last successful sample. Missing until there is one; stale if Kafka is down.
+          allOf: [{$ref: "#/components/schemas/KafkaSummary"}]
+        throughput: {type: array, items: {$ref: "#/components/schemas/ThroughputPoint"}}
+        sample_interval_ms: {type: integer}
+        generators:
+          type: array
+          description: Most recent runs. Empty if PostgreSQL is down.
+          items: {$ref: "#/components/schemas/GeneratorRun"}
+
+    Topic:
+      type: object
+      required: [name, internal, partitions, replication_factor, messages, under_replicated]
+      properties:
+        name: {type: string}
+        internal: {type: boolean}
+        partitions: {type: integer}
+        replication_factor: {type: integer}
+        messages: {type: integer, format: int64, description: End minus start offsets. An upper bound for compacted topics.}
+        under_replicated: {type: integer}
+        events_per_second: {type: number, description: Missing until two samples exist.}
+
+    TopicList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Topic"}}
+
+    Partition:
+      type: object
+      required: [partition, leader, replicas, isr, start_offset, end_offset]
+      properties:
+        partition: {type: integer, format: int32}
+        leader: {type: integer, format: int32, description: -1 when there is no leader.}
+        replicas: {type: array, items: {type: integer, format: int32}}
+        isr: {type: array, items: {type: integer, format: int32}}
+        start_offset: {type: integer, format: int64}
+        end_offset: {type: integer, format: int64}
+
+    TopicConfig:
+      type: object
+      required: [key, value]
+      properties:
+        key: {type: string}
+        value: {type: string}
+
+    TopicDetail:
+      type: object
+      required: [topic, partitions, config]
+      properties:
+        topic: {$ref: "#/components/schemas/Topic"}
+        partitions: {type: array, items: {$ref: "#/components/schemas/Partition"}}
+        config:
+          type: array
+          description: Only settings that differ from the broker default.
+          items: {$ref: "#/components/schemas/TopicConfig"}
+
+    CreateTopicRequest:
+      type: object
+      required: [name, partitions]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 249, pattern: '^[a-zA-Z0-9._-]+$'}
+        partitions: {type: integer, minimum: 1, maximum: 100}
+        retention_ms: {type: integer, format: int64, minimum: 1000}
+
+    Bytes:
+      type: object
+      required: [encoding, data, size, truncated]
+      properties:
+        encoding: {type: string, enum: [utf8, base64]}
+        data: {type: string}
+        size: {type: integer, description: Full size in bytes, before truncation.}
+        truncated: {type: boolean}
+
+    Header:
+      type: object
+      required: [key, value]
+      properties:
+        key: {type: string}
+        value: {$ref: "#/components/schemas/Bytes"}
+
+    Message:
+      type: object
+      required: [partition, offset, timestamp, headers]
+      properties:
+        partition: {type: integer, format: int32}
+        offset: {type: integer, format: int64}
+        timestamp: {type: string, format: date-time}
+        key: {description: Missing when the record has no key., allOf: [{$ref: "#/components/schemas/Bytes"}]}
+        value: {description: Missing for a tombstone., allOf: [{$ref: "#/components/schemas/Bytes"}]}
+        headers: {type: array, items: {$ref: "#/components/schemas/Header"}}
+
+    MessageList:
+      type: object
+      required: [items, scanned, exhausted]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Message"}}
+        scanned: {type: integer, description: Messages examined to produce this page.}
+        exhausted:
+          type: boolean
+          description: >
+            True when every message in range was examined. False means there are
+            more, or that the search limit was reached first.
+
+    Group:
+      type: object
+      required: [name, state, type, members, topics]
+      properties:
+        name: {type: string}
+        state: {type: string}
+        type: {type: string}
+        members: {type: integer}
+        topics: {type: array, items: {type: string}}
+        lag: {type: integer, format: int64, description: Missing if it could not be computed.}
+        error: {type: string}
+
+    GroupList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Group"}}
+
+    GroupPartition:
+      type: object
+      required: [topic, partition]
+      properties:
+        topic: {type: string}
+        partition: {type: integer, format: int32}
+        committed_offset: {type: integer, format: int64, description: Missing if nothing was committed.}
+        end_offset: {type: integer, format: int64}
+        lag: {type: integer, format: int64}
+        member_id: {type: string}
+        client_id: {type: string}
+        host: {type: string}
+        error: {type: string}
+
+    GroupDetail:
+      type: object
+      required: [group, partitions]
+      properties:
+        group: {$ref: "#/components/schemas/Group"}
+        partitions: {type: array, items: {$ref: "#/components/schemas/GroupPartition"}}
+
+    StartGeneratorRequest:
+      type: object
+      required: [topic, count, rate_per_second]
+      properties:
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 249
+          pattern: '^[a-zA-Z0-9._-]+$'
+          description: Created with 4 partitions if it does not exist.
+        count: {type: integer, format: int64, minimum: 1, maximum: 10000000}
+        rate_per_second: {type: integer, minimum: 1, maximum: 20000}
+        malformed_ratio: {type: number, format: double, minimum: 0, maximum: 1, default: 0}
+        discount_ratio:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          default: 0.8
+          description: Share of orders with a discount. Orders without one are valid.
+        seed:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Chosen at random if missing. The same seed produces the same orders and event IDs.
+
+    GeneratorConfig:
+      type: object
+      required: [topic, count, rate_per_second, malformed_ratio, discount_ratio]
+      properties:
+        topic: {type: string}
+        count: {type: integer, format: int64}
+        rate_per_second: {type: integer}
+        malformed_ratio: {type: number, format: double}
+        discount_ratio: {type: number, format: double}
+
+    GeneratorRun:
+      type: object
+      required: [id, config, seed, state, produced, malformed, started_at]
+      properties:
+        id: {type: string, format: uuid}
+        config: {$ref: "#/components/schemas/GeneratorConfig"}
+        seed: {type: integer, format: int64}
+        state: {type: string, enum: [starting, running, completed, stopped, failed]}
+        produced: {type: integer, format: int64, description: Acknowledged by Kafka.}
+        malformed: {type: integer, format: int64}
+        error: {type: string}
+        started_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time}
+
+    GeneratorRunList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/GeneratorRun"}}
+        next_cursor: {type: string, format: uuid}
+
+    Operation:
+      type: object
+      required: [id, kind, target_type, target_id, state, attempts, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [topic.create, generator.start, generator.stop]}
+        target_type: {type: string}
+        target_id: {type: string}
+        state: {type: string, enum: [queued, running, succeeded, failed, cancelled]}
+        attempts: {type: integer}
+        error: {$ref: "#/components/schemas/Problem"}
+        created_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+
+    AssistantStatus:
+      type: object
+      required: [state, provider, server, models]
+      properties:
+        state: {type: string, enum: [ready, unavailable, "off"]}
+        provider: {type: string}
+        server: {type: string, description: Host that questions are sent to.}
+        models: {type: array, items: {$ref: "#/components/schemas/AssistantModel"}, description: Models that can be chosen. The first is the default.}
+        detail: {type: string, description: Why it is not ready and what to do.}
+
+    AssistantModel:
+      type: object
+      required: [name, local, shares_messages]
+      properties:
+        name: {type: string}
+        local: {type: boolean, description: True when it runs on this machine or a private network.}
+        shares_messages: {type: boolean, description: Whether it may read Kafka messages.}
+
+    ChatMessage:
+      type: object
+      required: [role, text]
+      properties:
+        role: {type: string, enum: [user, assistant]}
+        text: {type: string, minLength: 1}
+
+    ChatRequest:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 40
+          description: The conversation so far. The last message is the question.
+          items: {$ref: "#/components/schemas/ChatMessage"}
+        model: {type: string, description: One of the models in AssistantStatus.}
+        page: {type: string, maxLength: 300, description: The console path the user is looking at.}
+
+    AssistantLookup:
+      type: object
+      required: [label]
+      properties:
+        label: {type: string}
+        href: {type: string, description: Console page showing the same data.}
+        error: {type: string}
