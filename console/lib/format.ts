@@ -3,7 +3,12 @@ const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFra
 
 export const count = (n: number) => whole.format(n);
 export const short = (n: number) => (Math.abs(n) < 10_000 ? whole.format(n) : compact.format(n));
-export const rate = (n: number) => (n > 0 && n < 10 ? n.toFixed(1) : whole.format(n));
+
+/** Never shows a slow trickle as zero, which would mean that nothing arrives. */
+export function rate(n: number): string {
+  if (n > 0 && n < 0.05) return "<0.1";
+  return n > 0 && n < 9.95 ? n.toFixed(1) : whole.format(n);
+}
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
@@ -33,6 +38,7 @@ export function duration(seconds: number): string {
 
 export function bytes(n: number): string {
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  const kilobytes = (n / 1024).toFixed(1);
+  if (kilobytes !== "1024.0" && n < 1024 * 1024) return `${kilobytes} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
