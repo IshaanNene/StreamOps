@@ -12,6 +12,33 @@ x-kafka-client: &kafka-client
   STREAMOPS_KAFKA_USERNAME: ${STREAMOPS_KAFKA_USERNAME:-}
   STREAMOPS_KAFKA_PASSWORD: ${STREAMOPS_KAFKA_PASSWORD:-}
 
+# Runs pipelines. Its API accepts any job from anyone who can reach it, so its
+# port is never published. The control plane talks to it inside the network.
+x-flink: &flink
+  build: {context: jobs, dockerfile: runner/Dockerfile}
+  image: streamops-flink
+  environment:
+    <<: *kafka-client
+    STREAMOPS_SINK_JDBC_URL: jdbc:postgresql://postgres:5432/sink
+    STREAMOPS_SINK_PASSWORD_FILE: /run/sink/password
+    FLINK_PROPERTIES: |
+      jobmanager.rpc.address: jobmanager
+      jobmanager.memory.process.size: 960m
+      taskmanager.memory.process.size: 1664m
+      taskmanager.memory.managed.fraction: 0.0
+      taskmanager.numberOfTaskSlots: 4
+      web.upload.dir: /tmp/streamops
+      classloader.resolve-order: parent-first
+      execution.checkpointing.dir: file:///flink-data/checkpoints
+      execution.checkpointing.savepoint-dir: file:///flink-data/savepoints
+      execution.checkpointing.num-retained: 5
+      restart-strategy.type: exponential-delay
+      restart-strategy.exponential-delay.max-backoff: 30s
+      heartbeat.interval: 3000
+      heartbeat.timeout: 15000
+  volumes: [flink-data:/flink-data, sink-secret:/run/sink:ro]
+  restart: unless-stopped
+
 services:
   kafka:
     image: apache/kafka:4.3.2
@@ -60,6 +87,37 @@ services:
       timeout: 3s
       retries: 20
 
+  # Creates the demo sink database, then exits.
+  sink-init:
+    image: postgres:18.7
+    entrypoint: [/sink-init.sh]
+    environment:
+      PGHOST: postgres
+      PGUSER: streamops
+      PGPASSWORD: ${POSTGRES_PASSWORD:-streamops}
+      PGDATABASE: streamops
+    volumes: ["./deploy/sink-init.sh:/sink-init.sh:ro", sink-secret:/run/sink]
+    mem_limit: 64m
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  jobmanager:
+    <<: *flink
+    command: jobmanager
+    mem_limit: 1024m
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS -o /dev/null http://localhost:8081/overview"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  taskmanager:
+    <<: *flink
+    command: taskmanager
+    mem_limit: 1792m
+    depends_on:
+      sink-init: {condition: service_completed_successfully}
+
   generator:
     build: generator
     environment: *kafka-client
@@ -77,6 +135,9 @@ services:
     environment:
       <<: *kafka-client
       STREAMOPS_DATABASE_URL: postgres://streamops:${POSTGRES_PASSWORD:-streamops}@postgres:5432/streamops
+      STREAMOPS_FLINK_URL: http://jobmanager:8081
+      STREAMOPS_SINK_DATABASE_URL: postgres://sink@postgres:5432/sink
+      STREAMOPS_SINK_PASSWORD_FILE: /run/sink/password
       STREAMOPS_GENERATOR_URL: http://generator:8090
       STREAMOPS_OLLAMA_URL: http://host.docker.internal:11434/v1
       STREAMOPS_LLM_PROVIDER: ${STREAMOPS_LLM_PROVIDER:-ollama}
@@ -87,6 +148,7 @@ services:
     # Linux does not define this name by itself.
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:${API_PORT:-8080}:8080"]
+    volumes: [sink-secret:/run/sink:ro]
     mem_limit: 128m
     restart: unless-stopped
     healthcheck:
@@ -107,3 +169,5 @@ services:
 volumes:
   kafka-data:
   postgres-data:
+  flink-data:
+  sink-secret:

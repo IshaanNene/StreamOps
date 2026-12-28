@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiError, isDone, unwrap, type Operation } from "./api.ts";
+import { api, ApiError, isDone, unwrap, type Operation } from "./api.ts";
 
 const reply = (status: number, rest: object) => Promise.resolve({ response: new Response(null, { status }), ...rest });
 
@@ -26,4 +26,21 @@ test("knows which operations have ended", () => {
   const ended = (state: string) => isDone({ state } as Operation);
   assert.deepEqual(["queued", "running", "succeeded", "failed", "cancelled"].map(ended), [false, false, true, true, true]);
   assert.equal(isDone(undefined), false);
+});
+
+// The control plane answers 400 without it, which once broke every Stop button.
+test("changes without a body are still declared as JSON", async () => {
+  const sent: Request[] = [];
+  const fetch = async (r: Request) => {
+    sent.push(r);
+    return Response.json({});
+  };
+  const params = { path: { id: "x" }, header: { "Idempotency-Key": "k" } };
+  await api.POST("/generators/{id}/stop", { baseUrl: "http://test/api/v1", params, fetch });
+  await api.POST("/pipelines/{id}/stop", { baseUrl: "http://test/api/v1", params, fetch });
+  assert.equal(sent.length, 2);
+  for (const r of sent) {
+    assert.equal(r.headers.get("Content-Type"), "application/json");
+    assert.equal(r.headers.get("Idempotency-Key"), "k");
+  }
 });

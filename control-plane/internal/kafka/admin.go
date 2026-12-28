@@ -210,6 +210,38 @@ func (c *Client) CreateTopic(ctx context.Context, name string, partitions int32,
 	if retentionMs != nil {
 		configs["retention.ms"] = kadm.StringPtr(strconv.FormatInt(*retentionMs, 10))
 	}
+	return c.createTopic(ctx, name, partitions, configs)
+}
+
+// CreateDeadLetterTopic makes sure a pipeline's dead letter topic exists. It takes
+// larger messages than other topics, because a failed event gets extra headers.
+func (c *Client) CreateDeadLetterTopic(ctx context.Context, name string) error {
+	_, err := c.createTopic(ctx, name, 1, map[string]*string{"max.message.bytes": kadm.StringPtr("10485760")})
+	return err
+}
+
+// StartAtEnd makes a consumer group begin at the end of a topic, unless it has
+// already read some of it. Recording this in Kafka before the first start means
+// a crash before the first checkpoint skips nothing.
+func (c *Client) StartAtEnd(ctx context.Context, group, topic string) error {
+	committed, err := c.admin.FetchOffsets(ctx, group)
+	if err != nil && !errors.Is(err, kerr.GroupIDNotFound) {
+		return classify(err)
+	}
+	if len(committed[topic]) > 0 {
+		return nil
+	}
+	ends, err := c.admin.ListEndOffsets(ctx, topic)
+	if err == nil {
+		err = ends.Error()
+	}
+	if err != nil {
+		return classify(err)
+	}
+	return classify(c.admin.CommitAllOffsets(ctx, group, ends.Offsets()))
+}
+
+func (c *Client) createTopic(ctx context.Context, name string, partitions int32, configs map[string]*string) (bool, error) {
 	// -1 uses the broker's default replication factor.
 	resp, err := c.admin.CreateTopic(ctx, partitions, -1, configs, name)
 	if err == nil {

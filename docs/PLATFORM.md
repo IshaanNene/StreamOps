@@ -1,6 +1,6 @@
 # Connectors, bring your own cloud, and the assistant
 
-Status: 27 December 2026. This extends [SPEC.md](SPEC.md). Each part says what is built.
+Status: 28 December 2026. This extends [SPEC.md](SPEC.md). Each part says what is built.
 
 ## 1. Connectors
 
@@ -12,6 +12,7 @@ No product can ship and maintain an adapter for every system. StreamOps speaks a
 | OpenAI-style chat completions | Ollama, vLLM, LM Studio, hosted models | Built, for the assistant |
 | Anthropic Messages API | Claude | Built, for the assistant |
 | Prometheus text format | Prometheus, Grafana, and agents that scrape Prometheus endpoints | Built, at `/metrics` |
+| PostgreSQL protocol | The bundled sink database, as the destination of a pipeline. Your own database is not supported yet | Built |
 | Kafka Connect REST API | Databases, queues and SaaS tools that already have a Kafka Connect connector | Planned |
 | S3 API | Object stores | Planned, milestone 5 |
 | OTLP | Tracing and log backends | Planned, milestone 4 |
@@ -75,7 +76,7 @@ A chat panel in the console that answers questions about this installation. It c
 
 **Design**
 
-- **Read-only.** Its tools read health, topics, messages, consumer groups and generator runs. None of them changes anything, so a malicious message in a topic cannot make it act.
+- **Read-only.** Its tools read health, topics, messages, consumer groups, pipelines and generator runs. None of them changes anything, so a malicious message in a topic cannot make it act.
 - **No links or images in answers.** A malicious message could otherwise use one to send data out.
 - **It looks before it answers.** Each lookup is listed above the answer and links to the page with the same data.
 - **Payloads stay local by default.** With a hosted model, metadata such as topic names is sent to that provider. Message contents are not, unless the operator turns that on. The panel always says where questions go.

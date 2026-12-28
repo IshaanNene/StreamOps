@@ -15,12 +15,12 @@ export function SystemScene() {
   const [kx, ky] = at([kafka[0], kafka[1], 88]);
   const [, cy] = at([kafka[0], kafka[1], 196]);
   return (
-    <svg className="iso" viewBox="-560 -304 1120 446" role="img" aria-label="An event generator writes to Kafka, which the StreamOps console reads. Flink and PostgreSQL come next and are planned.">
+    <svg className="iso" viewBox="-560 -304 1120 446" role="img" aria-label="An event generator writes to Kafka. Flink pipelines read from it and store results in PostgreSQL. The StreamOps console reads Kafka.">
       <Flow points={step(gen, kafka)} />
-      <Flow points={step(kafka, flink)} tone="ghost" />
-      <Flow points={step(flink, store)} tone="ghost" />
-      <Stack at={store} size={[104, 104, 16]} count={3} tone="ghost" />
-      <Box at={flink} size={[104, 104, 62]} tone="ghost" />
+      <Flow points={step(kafka, flink)} />
+      <Flow points={step(flink, store)} />
+      <Stack at={store} size={[104, 104, 16]} count={3} />
+      <Box at={flink} size={[104, 104, 62]} />
       <Stack at={kafka} size={[112, 112, 16]} count={4} gap={8} accent={2} />
       <Box at={gen} size={[104, 104, 40]}><Rows w={104} n={6} from={20} /></Box>
       <Box at={[gen[0] - 18, gen[1] + 12, 58]} size={[26, 26, 26]} tone="cobalt" />
@@ -33,9 +33,9 @@ export function SystemScene() {
       </Box>
       <Label at={[gen[0], gen[1]]} dy={92} title="Event generator" note="Built" />
       <Label at={[kafka[0], kafka[1]]} dy={92} title="Kafka" note="Built" />
-      <Label at={[flink[0], flink[1]]} dy={92} title="Flink pipelines" note="Planned" />
-      <Label at={[store[0], store[1]]} dy={92} title="PostgreSQL" note="Planned" />
-      <Label at={[kafka[0], kafka[1], 206]} dx={168} dy={-20} anchor="start" title="Console and API" note="Reads only, never joins a consumer group" />
+      <Label at={[flink[0], flink[1]]} dy={92} title="Flink pipelines" note="Built" />
+      <Label at={[store[0], store[1]]} dy={92} title="PostgreSQL" note="Built" />
+      <Label at={[kafka[0], kafka[1], 206]} dx={168} dy={-20} anchor="start" title="Console and API" note="Reads topics without joining a consumer group" />
     </svg>
   );
 }

@@ -17,10 +17,13 @@ import (
 
 	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/assistant"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/flink"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/generators"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/kafka"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/monitor"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/ops"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/reconcile"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/sinkdb"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/store"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/stream"
 )
@@ -59,7 +62,9 @@ func start(t *testing.T) *harness {
 	must(err)
 	s := &Server{Store: db, Kafka: kc, Monitor: mon, Hub: hub, Assistant: chat, AllowedHosts: []string{"127.0.0.1"},
 		Generators: generators.New(db, generators.NewClient("http://127.0.0.1:1"), kc, hub.Publish),
-		Worker:     ops.NewWorker(db, hub.Publish, nil)}
+		Worker:     ops.NewWorker(db, hub.Publish, nil),
+		Flink:      flink.New("http://127.0.0.1:1"), Sink: sinkdb.New("postgres://nobody@127.0.0.1:1/none", ""),
+		Reconciler: reconcile.New(db, flink.New("http://127.0.0.1:1"), kc, hub.Publish)}
 	spec, err := openapi3.NewLoader().LoadFromFile("../../../spec/openapi.yaml")
 	must(err)
 	must(spec.Validate(t.Context()))
@@ -125,6 +130,11 @@ func TestAnswersMatchTheContract(t *testing.T) {
 
 	const messages = "/kafka/topics/{topic}/messages"
 	const id = "0190a5b0-0000-7000-8000-000000000000"
+	const spec = `{"apiVersion":"streamops/v1","parallelism":1,"checkpointIntervalMs":1000,"nodes":[
+		{"id":"in","kind":"source.kafka","config":{"topic":"orders","startFrom":"latest"}},
+		{"id":"add","kind":"map","config":{"set":{"b":"event.a + 1"}}},
+		{"id":"out","kind":"sink.kafka","config":{"topic":"copy"}}],"edges":[["in","add"],["add","out"]]}`
+	const broken = `{"apiVersion":"streamops/v1","parallelism":1,"checkpointIntervalMs":1000,"nodes":[{"id":"in","kind":"map","config":{}}],"edges":[]}`
 	for _, x := range []struct {
 		method, route, path, body string
 		status                    int
@@ -169,7 +179,29 @@ func TestAnswersMatchTheContract(t *testing.T) {
 		{"POST", "/generators", "/generators", `{"topic":"x","count":1,"rate_per_second":1,"seed":9007199254740992}`, 400, "invalid_request", "seed"},
 		{"GET", "/generators/{id}", "/generators/not-a-uuid", "", 400, "invalid_request", "id"},
 
+		{"POST", "/pipelines", "/pipelines", `{"name":" ","slug":"abc","spec":` + spec + `}`, 400, "invalid_request", "name"},
+		{"POST", "/pipelines", "/pipelines", `{"name":"x","slug":"A b","spec":` + spec + `}`, 400, "invalid_request", "slug"},
+		{"POST", "/pipelines", "/pipelines", `{"name":"x","slug":"abc","spec":` + broken + `}`, 422, "invalid_pipeline", ""},
+		{"POST", "/pipelines", "/pipelines", `{"name":"x","slug":"abc","spec":{"nodes":"none"}}`, 400, "invalid_request", "spec.nodes"},
+		{"POST", "/pipelines/{id}/versions", "/pipelines/" + id + "/versions", `{"spec":` + broken + `}`, 422, "invalid_pipeline", ""},
+		{"POST", "/pipelines/{id}/versions", "/pipelines/" + id + "/versions", `{"note":"` + strings.Repeat("é", 501) + `","spec":` + spec + `}`, 400, "invalid_request", "note"},
+		// A service that is down makes a check incomplete, not impossible.
+		{"POST", "/pipelines/validate", "/pipelines/validate", spec, 200, "", ""},
+		{"POST", "/pipelines/validate", "/pipelines/validate", broken, 200, "", ""},
+		{"POST", "/pipelines/preview", "/pipelines/preview", spec, 200, "", ""},
+		{"POST", "/pipelines/preview", "/pipelines/preview", broken, 422, "invalid_pipeline", ""},
+		{"POST", "/pipelines/preview", "/pipelines/preview", strings.ReplaceAll(spec, "\"orders\"", "\"missing\""), 404, "not_found", ""},
+		{"GET", "/sinks/postgres/tables", "/sinks/postgres/tables", "", 503, "upstream_unavailable", ""},
+
 		// Valid requests that need PostgreSQL, which is down.
+		{"GET", "/pipelines", "/pipelines", "", 503, "upstream_unavailable", ""},
+		{"GET", "/pipelines/{id}", "/pipelines/" + id, "", 503, "upstream_unavailable", ""},
+		{"GET", "/pipelines/{id}/job", "/pipelines/" + id + "/job", "", 503, "upstream_unavailable", ""},
+		{"POST", "/pipelines", "/pipelines", `{"name":"x","slug":"abc","spec":` + spec + `}`, 503, "upstream_unavailable", ""},
+		{"POST", "/pipelines/{id}/versions", "/pipelines/" + id + "/versions", `{"spec":` + spec + `}`, 503, "upstream_unavailable", ""},
+		{"POST", "/pipelines/{id}/deploy", "/pipelines/" + id + "/deploy", `{"version_id":"` + id + `"}`, 503, "upstream_unavailable", ""},
+		{"POST", "/pipelines/{id}/stop", "/pipelines/" + id + "/stop", "{}", 503, "upstream_unavailable", ""},
+		{"POST", "/pipelines/{id}/restart", "/pipelines/" + id + "/restart", "{}", 503, "upstream_unavailable", ""},
 		{"POST", "/kafka/topics", "/kafka/topics", `{"name":"x","partitions":1}`, 503, "upstream_unavailable", ""},
 		{"POST", "/generators", "/generators", `{"topic":"x","count":1,"rate_per_second":1,"seed":9007199254740991}`, 503, "upstream_unavailable", ""},
 		{"GET", "/generators", "/generators", "", 503, "upstream_unavailable", ""},

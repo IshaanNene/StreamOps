@@ -1,8 +1,9 @@
 "use client";
 
-import { QueryClient, QueryClientProvider, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ApiError, type GeneratorRun, type GeneratorRunList, type Operation, type Overview } from "./api";
+import { ApiError } from "./api";
+import { applyEvent, eventNames } from "./events";
 
 type Connection = "connecting" | "live" | "lost";
 const ConnectionContext = createContext<Connection>("connecting");
@@ -28,7 +29,7 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 }
 
-/** Writes server-sent events into the query cache, so pages just read queries. */
+/** Keeps the query cache up to date with server-sent events. */
 function LiveUpdates({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const [connection, setConnection] = useState<Connection>("connecting");
@@ -53,30 +54,9 @@ function LiveUpdates({ children }: { children: ReactNode }) {
         setConnection("lost");
         retry = setTimeout(connect, 2000);
       };
-      source.addEventListener("overview", (e) => {
-        client.setQueryData<Overview>(["overview"], JSON.parse(e.data));
-      });
-      source.addEventListener("generator", (e) => {
-        const run: GeneratorRun = JSON.parse(e.data);
-        let known = false;
-        client.setQueryData<InfiniteData<GeneratorRunList>>(["generators"], (old) =>
-          old && {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              items: page.items.map((r) => (r.id === run.id ? ((known = true), run) : r)),
-            })),
-          },
-        );
-        if (!known) void client.invalidateQueries({ queryKey: ["generators"] });
-        client.setQueryData<Overview>(["overview"], (old) =>
-          old && { ...old, generators: old.generators.map((r) => (r.id === run.id ? run : r)) },
-        );
-      });
-      source.addEventListener("operation", (e) => {
-        const op: Operation = JSON.parse(e.data);
-        client.setQueryData(["operation", op.id], op);
-      });
+      for (const name of eventNames) {
+        source.addEventListener(name, (e) => applyEvent(client, name, JSON.parse(e.data)));
+      }
     };
     connect();
     return () => {

@@ -15,6 +15,8 @@ const (
 	CodeForbidden   = "forbidden_origin"
 	CodeIdempotency = "idempotency_conflict"
 	CodeConflict    = "conflict"
+	CodeStateLoss   = "state_loss"
+	CodePipeline    = "invalid_pipeline"
 	CodeBusy        = "busy"
 	CodeUnavailable = "upstream_unavailable"
 	CodeInternal    = "internal"
@@ -27,6 +29,8 @@ type Error struct {
 	Detail  string
 	Service string
 	Field   string
+	NodeID  string
+	Issues  []api.PipelineIssue
 	cause   error
 }
 
@@ -75,10 +79,13 @@ func From(err error) *Error {
 
 func (e *Error) Problem() api.Problem {
 	p := api.Problem{Title: e.Title, Status: e.Status, Code: e.Code}
-	for dst, v := range map[**string]string{&p.Detail: e.Detail, &p.Service: e.Service, &p.Field: e.Field} {
+	for dst, v := range map[**string]string{&p.Detail: e.Detail, &p.Service: e.Service, &p.Field: e.Field, &p.NodeId: e.NodeID} {
 		if v != "" {
 			*dst = &v
 		}
+	}
+	if len(e.Issues) > 0 {
+		p.Issues = &e.Issues
 	}
 	return p
 }

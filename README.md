@@ -1,18 +1,20 @@
 # StreamOps
 
-An open source console for Kafka event pipelines. Search a topic, open a broken event, see which consumers are behind, and ask questions with a language model you choose.
+An open source console for Kafka event pipelines. Draw a pipeline and run it on Flink, search a topic, open a broken event, see which consumers are behind, and ask questions with a language model you choose.
 
-Milestone 1 of 7 is built. Flink pipelines, replay, tracing and incidents are designed but not written. See [the specification](docs/SPEC.md).
+Milestones 1 and 2 of 7 are built. Replay, tracing and incidents are designed but not written. See [the specification](docs/SPEC.md).
 
 ## Run it
 
-You need Docker with Compose. The first start builds the images.
+You need Docker with Compose, and about 5 GB of memory for it. The first start builds the images.
 
 ```bash
 docker compose up -d
 ```
 
 Open <http://localhost:3000>, go to **Event generator** and start a run. Follow the link in the **Malformed** column to see the broken orders.
+
+Then go to **Pipelines**, choose **New pipeline**, and save and deploy the example. It checks each order, works out its total and stores it in PostgreSQL. Orders that fail go to a topic of their own.
 
 If a port is taken, set `CONSOLE_PORT`, `API_PORT` or `KAFKA_PORT`. Everything binds to `127.0.0.1`, because there is no login.
 
@@ -36,13 +38,14 @@ Copy `.env.example` to `.env`. Every setting is optional.
 | `console/` | Web console, Next.js |
 | `control-plane/` | API, Go. Database migrations are in `internal/store/migrations` |
 | `generator/` | Sample order generator, Go |
-| `spec/` | OpenAPI contract that the Go and TypeScript types come from |
+| `jobs/` | The Flink job that runs every pipeline, Java |
+| `spec/` | OpenAPI contract that the Go and TypeScript types come from, and test cases shared by Go and Java |
 | `site/` | Marketing site, Next.js, builds to static files |
 | `docs/` | Specification and platform design |
 
 ## Develop
 
-Needs Go 1.27, Node 22 and pnpm.
+Needs Go 1.27, Node 22, pnpm and Java 17.
 
 ```bash
 make -j4 test
@@ -52,6 +55,10 @@ make -j4 test
 make test-integration
 ```
 
-`make test` needs no Docker: the Go tests talk to an in-process Kafka. `make test-integration` starts a real Kafka and PostgreSQL. CI runs the first on Linux, macOS and Windows, each on Intel and ARM, and as a 32-bit build on one CPU. It runs the second on Linux only.
+```bash
+make test-pipelines
+```
+
+`make test` needs no Docker: the Go tests talk to an in-process Kafka. `make test-integration` starts a real Kafka and PostgreSQL. `make test-pipelines` kills parts of the running stack while a pipeline works, then counts every order. CI runs the first on Linux, macOS and Windows, each on Intel and ARM, and the Go tests also as a 32-bit build on one CPU. The Java tests and the other two commands run on Linux only.
 
 After editing `spec/openapi.yaml`, run `make generate`. `make site` serves the marketing site at <http://localhost:3001>.

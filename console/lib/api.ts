@@ -16,7 +16,24 @@ export type AssistantLookup = Schemas["AssistantLookup"];
 export type ChatRequest = Schemas["ChatRequest"];
 export type CreateTopicRequest = Schemas["CreateTopicRequest"];
 
-export const api = createClient<paths>({ baseUrl: "/api/v1" });
+export type Pipeline = Schemas["Pipeline"];
+export type PipelineList = Schemas["PipelineList"];
+export type PipelineDetail = Schemas["PipelineDetail"];
+export type PipelineSpec = Schemas["PipelineSpec"];
+export type PipelineNode = Schemas["PipelineNode"];
+export type PipelineIssue = Schemas["PipelineIssue"];
+export type PipelineJob = Schemas["PipelineJob"];
+export type PipelineVersion = Schemas["PipelineVersion"];
+export type CreatePipelineRequest = Schemas["CreatePipelineRequest"];
+export type SaveVersionRequest = Schemas["SaveVersionRequest"];
+export type DeployRequest = Schemas["DeployRequest"];
+export type Deployment = Schemas["Deployment"];
+export type NodePreview = Schemas["NodePreview"];
+export type JobNode = Schemas["JobNode"];
+export type SinkTable = Schemas["SinkTable"];
+
+/** The control plane refuses changes that are not declared as JSON, even those without a body. */
+export const api = createClient<paths>({ baseUrl: "/api/v1", headers: { "Content-Type": "application/json" } });
 
 export class ApiError extends Error {
   readonly problem: Problem;
@@ -38,6 +55,8 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
     detail: p?.detail,
     service: p?.service,
     field: p?.field,
+    node_id: p?.node_id,
+    issues: p?.issues,
   });
 }
 

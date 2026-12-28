@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { ThroughputChart } from "@/components/throughput";
+import { PipelineTable } from "@/components/pipelines";
 import { Empty, ErrorNotice, Notice, PageHead, RunProgress, RunStatus, ServiceStatus } from "@/components/ui";
 import { api, unwrap, type Overview, type ServiceHealth } from "@/lib/api";
 import { clock, count, rate, short, when } from "@/lib/format";
@@ -12,13 +13,27 @@ const names: Record<ServiceHealth["name"], string> = {
   postgres: "PostgreSQL",
   kafka: "Kafka",
   generator: "Event generator",
+  flink: "Flink",
 };
 
 const effect: Partial<Record<ServiceHealth["name"], string>> = {
   kafka: "Topics and messages can't be read, and running generators are waiting.",
   postgres: "Run history is unavailable and changes can't be made. Kafka can still be browsed.",
   generator: "New runs can't start. Existing events are not affected.",
+  flink: "Pipelines can't be started or stopped, and their state is unknown.",
 };
+
+function Pipelines() {
+  const { data } = useQuery({ queryKey: ["pipelines"], queryFn: () => unwrap(api.GET("/pipelines")) });
+  return data && (
+    <section className="panel">
+      <header><h2>Pipelines</h2><Link href="/pipelines">All pipelines</Link></header>
+      {data.items.length === 0
+        ? <Empty title="No pipelines yet">Store the generator&apos;s orders in PostgreSQL. <Link href="/pipelines/new">Create a pipeline</Link></Empty>
+        : <PipelineTable items={data.items.slice(0, 10)} />}
+    </section>
+  );
+}
 
 export default function OverviewPage() {
   const { data, error } = useQuery({ queryKey: ["overview"], queryFn: () => unwrap(api.GET("/overview")) });
@@ -65,6 +80,8 @@ function Dashboard({ o }: { o: Overview }) {
         </header>
         <ThroughputChart points={o.throughput} />
       </section>
+
+      <Pipelines />
 
       <div className="columns">
         <section className="panel">

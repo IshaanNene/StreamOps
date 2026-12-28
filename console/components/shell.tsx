@@ -9,6 +9,7 @@ import { Notice, Status } from "./ui";
 
 const links = [
   { href: "/", label: "Overview", match: /^\/$/ },
+  { href: "/pipelines", label: "Pipelines", match: /^\/pipelines/ },
   { href: "/kafka", label: "Kafka topics", match: /^\/kafka(\/topics.*)?$/ },
   { href: "/kafka/groups", label: "Consumer groups", match: /^\/kafka\/groups/ },
   { href: "/generator", label: "Event generator", match: /^\/generator/ },

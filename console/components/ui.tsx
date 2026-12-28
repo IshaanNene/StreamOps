@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import type { GeneratorRun, ServiceHealth } from "@/lib/api";
 
-type Tone = "good" | "warning" | "critical" | "active" | "neutral";
+export type Tone = "good" | "warning" | "critical" | "active" | "neutral";
 
 const colour: Record<Tone, string> = {
   good: "var(--good)",
@@ -14,7 +14,7 @@ const colour: Record<Tone, string> = {
 };
 
 /** Each tone has its own shape, so status never depends on colour. */
-function Mark({ tone }: { tone: Tone }) {
+export function Mark({ tone }: { tone: Tone }) {
   const c = colour[tone];
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">

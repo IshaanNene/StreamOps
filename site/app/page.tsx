@@ -6,7 +6,7 @@ import { repo, type Stage } from "@/content/site";
 const loop: { title: string; text: string; stage: Stage }[] = [
   { title: "Generate", text: "Send orders at a rate you choose, with a share of them broken on purpose. A seed repeats the same run.", stage: "built" },
   { title: "Inspect", text: "Search a topic and open one event: key, headers, exact bytes, and why it doesn't parse.", stage: "built" },
-  { title: "Process", text: "Draw a pipeline as a graph and run it on Flink.", stage: "planned" },
+  { title: "Process", text: "Draw a pipeline as a graph, try it on recent events, and run it on Flink.", stage: "built" },
   { title: "Diagnose", text: "Failures are grouped by cause, with the first failing event pinned.", stage: "planned" },
   { title: "Replay", text: "Try the fix on the real failed events, then send only those again.", stage: "planned" },
   { title: "Prove", text: "Every replayed event ends with a recorded outcome in the destination.", stage: "planned" },
@@ -19,8 +19,8 @@ export default function Home() {
         <div className="words">
           <h1>Find the event that broke your pipeline</h1>
           <p className="lead">
-            StreamOps is an open source console for Kafka. Search a topic, open the bad event, see who is falling behind,
-            and ask questions with a model you choose.
+            StreamOps is an open source console for Kafka. Draw a pipeline and run it on Flink, open the bad event, see who
+            is falling behind, and ask questions with a model you choose.
           </p>
           <div className="buttons">
             <Link href="#run" className="button primary">Run it locally</Link>
