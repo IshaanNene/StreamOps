@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+# Go caches are keyed by the files in cache-dependency-path and are never
+# overwritten. Jobs that compile different things list different files, so that
+# the job that finishes first does not leave the others with a partial cache.
+jobs:
+  control-plane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: control-plane
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: control-plane/go.mod
+          cache-dependency-path: control-plane/go.sum
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  generator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: generator
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: generator/go.mod
+          cache-dependency-path: generator/go.sum
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  console:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: console/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: console/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - name: Check the static export
+        run: test -s out/index.html
+
+  generated-code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: control-plane/go.mod
+          cache-dependency-path: |
+            control-plane/go.sum
+            console/pnpm-lock.yaml
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: console/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: console/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: console
+      - run: make generate
+      - name: Fail if the committed code is out of date
+        run: git diff --exit-code
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: control-plane/go.mod
+          cache-dependency-path: |
+            control-plane/go.sum
+            deploy/test/compose.yaml
+      - run: make test-integration
+      - name: Show container logs
+        if: failure()
+        run: docker compose -f deploy/test/compose.yaml logs --no-color --tail 200
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Produce events and check the exact count
+        shell: bash # adds pipefail
+        env:
+          COUNT: 500
+        run: |
+          api="http://localhost:${API_PORT:-8080}/api/v1"
+          topic="smoke-$(date +%s)"
+
+          # Retries are safe: the same key and body start only one run.
+          id=$(curl -fsS --retry 10 --retry-delay 2 --retry-all-errors "$api/generators" \
+            -H 'content-type: application/json' -H "idempotency-key: $topic" \
+            -d "{\"topic\":\"$topic\",\"count\":$COUNT,\"rate_per_second\":250}" | jq -er .target_id)
+
+          for _ in $(seq 60); do
+            run=$(curl -fsS "$api/generators/$id")
+            state=$(jq -r .state <<<"$run")
+            case "$state" in starting | running) sleep 1 ;; *) break ;; esac
+          done
+          jq . <<<"$run"
+          jq -e --argjson n "$COUNT" '.state == "completed" and .produced == $n' <<<"$run"
+
+          # Ask Kafka too, through the console's proxy, so all five services are used.
+          curl -fsS "http://localhost:${CONSOLE_PORT:-3000}/api/v1/kafka/topics/$topic" |
+            jq -e --argjson n "$COUNT" '.topic.messages == $n'
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200

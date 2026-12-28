@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
@@ -61,19 +62,25 @@ func TestOutageKeepsLastSampleAndLeavesAGap(t *testing.T) {
 	}
 }
 
+// synctest gives the test its own clock. On the real one two checks can land on
+// the same tick, which some machines make far longer than others.
 func TestSinceMarksTheChange(t *testing.T) {
-	var err error
-	p := Probe{Name: api.Kafka, Check: func(context.Context) (string, error) { return "", err }}
-	m := New([]Probe{p}, nil, nil, func(string, any) {})
-	m.probe(context.Background(), p)
-	up := m.Overview().Services[0]
-	m.probe(context.Background(), p)
-	if again := m.Overview().Services[0]; !again.Since.Equal(up.Since) || !again.CheckedAt.After(up.CheckedAt) {
-		t.Error("since must stay put while the status is unchanged")
-	}
-	err = errors.New("refused")
-	m.probe(context.Background(), p)
-	if down := m.Overview().Services[0]; down.Status != api.Down || !down.Since.After(up.Since) || down.Error == nil {
-		t.Errorf("down = %+v", down)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var err error
+		p := Probe{Name: api.Kafka, Check: func(context.Context) (string, error) { return "", err }}
+		m := New([]Probe{p}, nil, nil, func(string, any) {})
+		check := func() api.ServiceHealth {
+			time.Sleep(interval)
+			m.probe(t.Context(), p)
+			return m.Overview().Services[0]
+		}
+		up := check()
+		if again := check(); !again.Since.Equal(up.Since) || !again.CheckedAt.After(up.CheckedAt) {
+			t.Error("since must stay put while the status is unchanged")
+		}
+		err = errors.New("refused")
+		if down := check(); down.Status != api.Down || !down.Since.After(up.Since) || down.Error == nil {
+			t.Errorf("down = %+v", down)
+		}
+	})
 }

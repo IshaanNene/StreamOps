@@ -224,8 +224,40 @@ func (c *Client) CreateTopic(ctx context.Context, name string, partitions int32,
 			detail = err.Error()
 		}
 		return false, apperr.Invalid("name", detail)
+	case err != nil:
+		return false, classify(err)
 	}
-	return err == nil, classify(err)
+	c.awaitTopic(ctx, name)
+	return true, nil
+}
+
+// awaitTopic waits until a new topic can be read. Kafka confirms a topic before
+// its brokers have all heard of it, and the client then remembers a "not found"
+// for five seconds. Asking for fresh metadata here also corrects that memory.
+// The topic exists either way, so running out of time is not an error.
+func (c *Client) awaitTopic(ctx context.Context, name string) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	topic := kmsg.NewMetadataRequestTopic()
+	topic.Topic = &name
+	req := kmsg.NewPtrMetadataRequest()
+	req.Topics = append(req.Topics, topic)
+	for {
+		resp, err := c.kgo.RequestCachedMetadata(ctx, req, time.Millisecond)
+		if err == nil && len(resp.Topics) == 1 && readable(resp.Topics[0]) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+func readable(t kmsg.MetadataResponseTopic) bool {
+	return t.ErrorCode == 0 && len(t.Partitions) > 0 &&
+		!slices.ContainsFunc(t.Partitions, func(p kmsg.MetadataResponseTopicPartition) bool { return p.ErrorCode != 0 || p.Leader < 0 })
 }
 
 func (c *Client) Groups(ctx context.Context) ([]api.Group, error) {

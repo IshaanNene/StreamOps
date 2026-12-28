@@ -9,6 +9,7 @@ require (
 	github.com/oapi-codegen/runtime v1.10.1
 	github.com/twmb/franz-go v1.22.5
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
+	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261223045904-d440928ec96b
 	github.com/twmb/franz-go/pkg/kmsg v1.15.3
 )
 
