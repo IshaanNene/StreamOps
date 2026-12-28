@@ -20,8 +20,9 @@ env:
 # overwritten. Jobs that compile different things list different files, so that
 # the job that finishes first does not leave the others with a partial cache.
 jobs:
-  # Unit tests on every kind of machine GitHub offers. They use an in-process
-  # Kafka, because the macOS and Windows runners cannot run Linux containers.
+  # Unit tests on every kind of machine GitHub offers, except macOS ARM, which
+  # nightly.yml covers. They use an in-process Kafka, because the macOS and
+  # Windows runners cannot run Linux containers.
   go:
     name: go (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -32,7 +33,6 @@ jobs:
         include:
           - { name: Linux x64, os: ubuntu-latest, race: -race }
           - { name: Linux ARM, os: ubuntu-24.04-arm, race: -race }
-          - { name: macOS ARM, os: macos-26, race: -race }
           - { name: macOS Intel, os: macos-26-intel, race: -race }
           - { name: Windows x64, os: windows-2025, race: -race }
           - { name: Windows ARM, os: windows-11-arm } # Go has no race detector here
@@ -135,7 +135,6 @@ jobs:
         include:
           - { name: Linux x64, os: ubuntu-latest }
           - { name: Linux ARM, os: ubuntu-24.04-arm }
-          - { name: macOS ARM, os: macos-26 }
           - { name: macOS Intel, os: macos-26-intel }
           - { name: Windows x64, os: windows-2025 }
           - { name: Windows ARM, os: windows-11-arm }
