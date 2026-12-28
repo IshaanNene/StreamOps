@@ -2,7 +2,10 @@ package orders
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -96,4 +99,43 @@ func TestContent(t *testing.T) {
 	if share := float64(discounts) / float64(counts[""]); share < 0.78 || share > 0.82 {
 		t.Errorf("discount share %.3f, want about 0.8", share)
 	}
+}
+
+// A sink check computes the expected rows from the seed, perhaps on another
+// machine, so every CPU and system has to produce these exact bytes.
+func TestSameEventsOnEveryMachine(t *testing.T) {
+	h := sha256.New()
+	for i := range int64(1000) {
+		e := Make(Config{MalformedRatio: 0.2, DiscountRatio: 0.5}, 7, i, at)
+		fmt.Fprintf(h, "%s %s %s %s %s %v\n", e.ID, e.TraceID, e.SpanID, e.Defect, e.Value, e.Sample)
+	}
+	const want = "46cd4725730734bed86f47c8996db24a173d2916e1d1c6088ed7b45df6b1a552"
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		t.Errorf("events changed: got %s, want %s", got, want)
+	}
+}
+
+func FuzzMake(f *testing.F) {
+	f.Add(int64(0), int64(0), 0.0, 0.0)
+	f.Add(int64(-1), int64(1)<<62, 1.0, 1.0)
+	f.Add(int64(1)<<53, int64(9_999_999), 0.5, 0.5)
+	f.Fuzz(func(t *testing.T, seed, index int64, malformed, discount float64) {
+		e := Make(Config{MalformedRatio: malformed, DiscountRatio: discount}, seed, index, at)
+		if len(e.ID) != 32 || len(e.TraceID) != 32 || len(e.SpanID) != 16 || e.Sample < 0 || e.Sample >= 1 {
+			t.Fatalf("event = %+v", e)
+		}
+		if json.Valid(e.Value) == (e.Defect == TruncatedJSON) {
+			t.Fatalf("defect %q does not match %s", e.Defect, e.Value)
+		}
+		if e.Defect != "" {
+			return
+		}
+		var o Order
+		if err := json.Unmarshal(e.Value, &o); err != nil || o.AmountCents <= 0 || o.OrderID != e.Key {
+			t.Fatalf("order = %+v, err = %v", o, err)
+		}
+		if o.Discount != nil && (o.Discount.AmountCents < 0 || o.Discount.AmountCents >= o.AmountCents) {
+			t.Fatalf("discount %d of %d", o.Discount.AmountCents, o.AmountCents)
+		}
+	})
 }

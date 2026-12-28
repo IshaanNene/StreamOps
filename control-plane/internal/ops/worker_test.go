@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
@@ -87,5 +88,50 @@ func TestDoesNotRetryRealErrors(t *testing.T) {
 	f, hooks := drive(t, func(int) error { return apperr.Conflict("exists") })
 	if f.retries != 0 || f.problem == nil || f.problem.Code != apperr.CodeConflict || hooks != 1 {
 		t.Errorf("retries=%d problem=%+v hooks=%d", f.retries, f.problem, hooks)
+	}
+}
+
+// Stopping the control plane must not cut an operation in half.
+func TestShutdownFinishesTheOperationInHand(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeStore{queued: true, op: store.Operation{Operation: api.Operation{Kind: api.TopicCreate}}}
+		ctx, stop := context.WithCancel(t.Context())
+		var cut error
+		w := NewWorker(f, func(string, any) {}, map[api.OperationKind]Handler{api.TopicCreate: {
+			Run: func(ctx context.Context, _ store.Operation) error {
+				stop()
+				time.Sleep(5 * time.Second)
+				cut = ctx.Err()
+				return nil
+			},
+		}})
+		w.Run(ctx)
+		if !f.done || f.problem != nil || cut != nil {
+			t.Errorf("done=%v problem=%v context=%v", f.done, f.problem, cut)
+		}
+	})
+}
+
+// A handler that never returns is given up on, so its worker is not lost.
+func TestStuckOperationTimesOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeStore{queued: true, op: store.Operation{Operation: api.Operation{Kind: api.TopicCreate}}}
+		w := NewWorker(f, func(string, any) {}, map[api.OperationKind]Handler{api.TopicCreate: {
+			Run: func(ctx context.Context, _ store.Operation) error { <-ctx.Done(); return ctx.Err() },
+		}})
+		began := time.Now()
+		w.step(t.Context())
+		if took := time.Since(began); f.problem == nil || took != timeout || took >= lease {
+			t.Errorf("problem=%v after %s, lease %s", f.problem, took, lease)
+		}
+	})
+}
+
+func TestUnknownKindFails(t *testing.T) {
+	f := &fakeStore{queued: true, op: store.Operation{Operation: api.Operation{Kind: "future.kind"}}}
+	w := NewWorker(f, func(string, any) {}, nil)
+	w.step(t.Context())
+	if !f.done || f.problem == nil || f.problem.Code != apperr.CodeInvalid {
+		t.Errorf("done=%v problem=%+v", f.done, f.problem)
 	}
 }

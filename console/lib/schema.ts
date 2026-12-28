@@ -341,7 +341,7 @@ export interface components {
             /** @enum {string} */
             encoding: "utf8" | "base64";
             data: string;
-            /** @description Full size in bytes */
+            /** @description Full size in bytes, before truncation. */
             size: number;
             truncated: boolean;
         };

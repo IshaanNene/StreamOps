@@ -12,14 +12,16 @@ generate: ## Regenerate Go and TypeScript types from spec/openapi.yaml
 	cd console && pnpm generate
 
 test: ## Unit tests and type checks. Use make -j4 test to run them in parallel
-test: test-control-plane test-generator test-console
-.PHONY: test-control-plane test-generator test-console
+test: test-control-plane test-generator test-console test-site
+.PHONY: test-control-plane test-generator test-console test-site
 test-control-plane:
 	cd control-plane && go vet ./... && go test -race ./...
 test-generator:
 	cd generator && go vet ./... && go test -race ./...
 test-console:
 	cd console && pnpm typecheck && pnpm test
+test-site:
+	cd site && pnpm typecheck && pnpm build && pnpm test
 
 test-integration: ## Tests against a throwaway Kafka and PostgreSQL
 	$(TEST_STACK) up -d --wait

@@ -332,7 +332,7 @@ components:
       properties:
         encoding: {type: string, enum: [utf8, base64]}
         data: {type: string}
-        size: {type: integer, description: Full size in bytes, before truncation.}
+        size: {type: integer, description: "Full size in bytes, before truncation."}
         truncated: {type: boolean}
 
     Header:

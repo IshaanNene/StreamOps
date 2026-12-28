@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test --experimental-strip-types 'lib/*.test.ts'",
+    "test": "node --test --experimental-strip-types \"lib/*.test.ts\"",
     "generate": "openapi-typescript ../spec/openapi.yaml -o lib/schema.ts"
   },
   "dependencies": {

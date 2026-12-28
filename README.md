@@ -52,4 +52,6 @@ make -j4 test
 make test-integration
 ```
 
+`make test` needs no Docker: the Go tests talk to an in-process Kafka. `make test-integration` starts a real Kafka and PostgreSQL. CI runs the first on Linux, macOS and Windows, each on Intel and ARM, and as a 32-bit build on one CPU. It runs the second on Linux only.
+
 After editing `spec/openapi.yaml`, run `make generate`. `make site` serves the marketing site at <http://localhost:3001>.

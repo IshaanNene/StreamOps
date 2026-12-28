@@ -233,7 +233,7 @@ type Bytes struct {
 	Data     string        `json:"data"`
 	Encoding BytesEncoding `json:"encoding"`
 
-	// Size Full size in bytes
+	// Size Full size in bytes, before truncation.
 	Size      int  `json:"size"`
 	Truncated bool `json:"truncated"`
 }
