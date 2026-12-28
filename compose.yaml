@@ -16,7 +16,6 @@ x-kafka-client: &kafka-client
 # port is never published. The control plane talks to it inside the network.
 x-flink: &flink
   build: {context: jobs, dockerfile: runner/Dockerfile}
-  image: streamops-flink
   environment:
     <<: *kafka-client
     STREAMOPS_SINK_JDBC_URL: jdbc:postgresql://postgres:5432/sink
@@ -117,6 +116,12 @@ services:
     mem_limit: 1792m
     depends_on:
       sink-init: {condition: service_completed_successfully}
+    # Ready means that Flink knows it, because no job can run before that.
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://jobmanager:8081/taskmanagers | grep -q '\"id\"'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   generator:
     build: generator

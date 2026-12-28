@@ -336,7 +336,7 @@ func CheckAgainst(s Spec, slug string, w World) []Issue {
 		out[len(out)-1].Severity = api.Warning
 	}
 	if w.Slots == nil {
-		unknown("", "parallelism", "Flink", "whether it has room for this pipeline")
+		unknown("", "parallelism", "Flink's TaskManager", "whether it has room for this pipeline")
 	} else if s.Parallelism > *w.Slots {
 		out.add("", "parallelism", "Parallelism is %d, but Flink has only %d slots.", s.Parallelism, *w.Slots)
 	}
