@@ -26,12 +26,15 @@ func init() { slog.SetLogLoggerLevel(slog.LevelError) }
 type sim struct {
 	t  *testing.T
 	mu sync.Mutex
+	// Its own source, so that a seed that fails can be run again.
+	rng *rand.Rand
 
 	desired bool
 	version uuid.UUID
 	rows    []*store.Deployment
 
 	jobs      map[string]*job
+	restarts  int // of the JobManager
 	starts    []string
 	committed int64
 	down      bool
@@ -82,7 +85,7 @@ func (s *sim) work() {
 			continue
 		}
 		j.pos += 10
-		if rand.IntN(2) == 0 {
+		if s.rng.IntN(2) == 0 {
 			j.checkpoint, s.committed = j.pos, j.pos
 		}
 	}
@@ -241,8 +244,16 @@ func (p *plane) Submit(_ context.Context, id, _, snapshot string) error {
 			p.check()
 		}
 		if p.budget == 0 {
-			// The request is still on its way when the control plane dies.
-			time.AfterFunc(time.Duration(rand.IntN(20))*time.Second, func() { defer p.lock()(); add() })
+			// The request is still on its way when the control plane dies. Flink
+			// refuses it if the job was submitted again by then, and a JobManager
+			// that restarts drops it.
+			restarts := p.restarts
+			time.AfterFunc(time.Duration(p.rng.IntN(20))*time.Second, func() {
+				defer p.lock()()
+				if _, twice := p.jobs[id]; !twice && p.restarts == restarts {
+					add()
+				}
+			})
 			return nil
 		}
 		add()
@@ -340,7 +351,7 @@ func TestSurvivesBeingKilled(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				rng := rand.New(rand.NewPCG(seed, 1))
-				s := &sim{t: t, jobs: map[string]*job{}}
+				s := &sim{t: t, rng: rand.New(rand.NewPCG(seed, 2)), jobs: map[string]*job{}}
 				ctx, end := context.WithCancel(t.Context())
 				defer end()
 				var trace []string
@@ -363,6 +374,7 @@ func TestSurvivesBeingKilled(t *testing.T) {
 							trace = append(trace, "stop")
 						case 4:
 							clear(s.jobs) // the JobManager restarted
+							s.restarts++
 							trace = append(trace, "jobs lost")
 						case 5:
 							s.broken = !s.broken
