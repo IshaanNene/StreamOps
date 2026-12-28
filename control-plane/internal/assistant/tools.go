@@ -67,7 +67,8 @@ func (a *Args) check(t Tool) error {
 	return nil
 }
 
-func Tools(overview func() api.Overview, k *kafka.Client, runs func(context.Context) ([]api.GeneratorRun, error)) []Tool {
+func Tools(overview func() api.Overview, k *kafka.Client, runs func(context.Context) ([]api.GeneratorRun, error),
+	pipelines func(context.Context) ([]api.Pipeline, error)) []Tool {
 	fixed := func(label, href string) func(Args) (string, string) {
 		return func(Args) (string, string) { return label, href }
 	}
@@ -107,6 +108,9 @@ func Tools(overview func() api.Overview, k *kafka.Client, runs func(context.Cont
 		{Name: "list_generator_runs", Title: "Generator runs", Description: "The 20 most recent event generator runs, with their settings, seed, progress, malformed count and any error.",
 			describe: fixed("Listed generator runs", "/generator"),
 			run:      func(ctx context.Context, _ Args) (any, error) { return runs(ctx) }},
+		{Name: "list_pipelines", Title: "Pipelines", Description: "Every pipeline with its desired state, versions, and the current or last deployment: its state, when that began, and the error if it is failing. unknown_since means Flink cannot be reached. A pipeline's consumer group is streamops.<slug> and its failed events are in the topic <slug>.dlq.",
+			describe: fixed("Looked at pipelines", "/pipelines"),
+			run:      func(ctx context.Context, _ Args) (any, error) { return pipelines(ctx) }},
 		{Name: "read_messages", Title: "Messages", Description: "Messages from a topic, with key, headers and value. Newest first unless offset is given. `scanned` is how many were examined and `exhausted` is false when the search stopped early, so a count of matches may be partial.",
 			Params: []string{"topic", "partition", "offset", "contains", "limit"}, Required: []string{"topic"}, ReadsMessages: true,
 			describe: func(a Args) (string, string) {

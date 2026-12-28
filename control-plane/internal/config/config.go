@@ -17,6 +17,10 @@ type Config struct {
 	KafkaUser    string
 	KafkaPass    string
 	GeneratorURL string
+	FlinkURL     string
+	// SinkURL has no password. SinkPassFile names the file that holds it.
+	SinkURL      string
+	SinkPassFile string
 	// AllowedHosts are the hostnames a request may be addressed to.
 	AllowedHosts []string
 	Assistant    assistant.Config
@@ -32,6 +36,9 @@ func FromEnv() Config {
 		DatabaseURL:  get("STREAMOPS_DATABASE_URL", "postgres://streamops:streamops@localhost:5432/streamops"),
 		KafkaBrokers: strings.Split(get("STREAMOPS_KAFKA_BROKERS", "localhost:29092"), ","),
 		GeneratorURL: get("STREAMOPS_GENERATOR_URL", "http://localhost:8090"),
+		FlinkURL:     get("STREAMOPS_FLINK_URL", "http://localhost:8081"),
+		SinkURL:      get("STREAMOPS_SINK_DATABASE_URL", "postgres://sink@localhost:5432/sink"),
+		SinkPassFile: get("STREAMOPS_SINK_PASSWORD_FILE", ""),
 		AllowedHosts: strings.Split(get("STREAMOPS_ALLOWED_HOSTS", "localhost,127.0.0.1,::1,control-plane"), ","),
 		Assistant: assistant.Config{
 			Provider:      get("STREAMOPS_LLM_PROVIDER", "ollama"),

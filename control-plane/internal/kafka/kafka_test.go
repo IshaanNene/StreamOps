@@ -272,3 +272,49 @@ func FuzzEncode(f *testing.F) {
 		}
 	})
 }
+
+func TestNewestRecordsAcrossPartitions(t *testing.T) {
+	c, cluster := fake(t, kfake.SeedTopics(3, "orders"))
+	if got, err := c.Newest(t.Context(), "orders", 5); err != nil || len(got) != 0 {
+		t.Fatalf("empty topic: %v, %v", got, err)
+	}
+	var recs []*kgo.Record
+	at := time.UnixMilli(1_700_000_000_000)
+	for i := range 20 {
+		recs = append(recs, &kgo.Record{Topic: "orders", Partition: int32(i % 3), Timestamp: at.Add(time.Duration(i) * time.Second), Value: []byte{byte(i)}})
+	}
+	produce(t, cluster, recs...)
+	got, err := c.Newest(t.Context(), "orders", 5)
+	if err != nil || len(got) != 5 {
+		t.Fatalf("%d records, %v", len(got), err)
+	}
+	for i, r := range got {
+		if int(r.Value[0]) != 15+i {
+			t.Errorf("record %d is number %d", i, r.Value[0])
+		}
+	}
+}
+
+func TestStartAtEndKeepsAnEarlierPosition(t *testing.T) {
+	c, cluster := fake(t, kfake.SeedTopics(1, "orders"))
+	produce(t, cluster, &kgo.Record{Topic: "orders", Value: []byte("1")}, &kgo.Record{Topic: "orders", Value: []byte("2")})
+	position := func() int64 {
+		t.Helper()
+		if err := c.StartAtEnd(t.Context(), "g", "orders"); err != nil {
+			t.Fatal(err)
+		}
+		o, err := c.admin.FetchOffsets(t.Context(), "g")
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, _ := o.Lookup("orders", 0)
+		return at.At
+	}
+	if got := position(); got != 2 {
+		t.Fatalf("starts at %d, want the end", got)
+	}
+	produce(t, cluster, &kgo.Record{Topic: "orders", Value: []byte("3")})
+	if got := position(); got != 2 {
+		t.Errorf("moved to %d, which skips an event", got)
+	}
+}

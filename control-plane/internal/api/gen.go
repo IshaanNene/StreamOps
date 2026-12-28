@@ -6,6 +6,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -72,6 +73,39 @@ func (e ChatMessageRole) Valid() bool {
 	}
 }
 
+// Defines values for DeploymentState.
+const (
+	DeploymentStateFailed   DeploymentState = "failed"
+	DeploymentStateFailing  DeploymentState = "failing"
+	DeploymentStatePending  DeploymentState = "pending"
+	DeploymentStateRunning  DeploymentState = "running"
+	DeploymentStateStarting DeploymentState = "starting"
+	DeploymentStateStopped  DeploymentState = "stopped"
+	DeploymentStateStopping DeploymentState = "stopping"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentState enum.
+func (e DeploymentState) Valid() bool {
+	switch e {
+	case DeploymentStateFailed:
+		return true
+	case DeploymentStateFailing:
+		return true
+	case DeploymentStatePending:
+		return true
+	case DeploymentStateRunning:
+		return true
+	case DeploymentStateStarting:
+		return true
+	case DeploymentStateStopped:
+		return true
+	case DeploymentStateStopping:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GeneratorRunState.
 const (
 	GeneratorRunStateCompleted GeneratorRunState = "completed"
@@ -99,11 +133,37 @@ func (e GeneratorRunState) Valid() bool {
 	}
 }
 
+// Defines values for JobNodeBackpressure.
+const (
+	High JobNodeBackpressure = "high"
+	Low  JobNodeBackpressure = "low"
+	Ok   JobNodeBackpressure = "ok"
+)
+
+// Valid indicates whether the value is a known member of the JobNodeBackpressure enum.
+func (e JobNodeBackpressure) Valid() bool {
+	switch e {
+	case High:
+		return true
+	case Low:
+		return true
+	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OperationKind.
 const (
-	GeneratorStart OperationKind = "generator.start"
-	GeneratorStop  OperationKind = "generator.stop"
-	TopicCreate    OperationKind = "topic.create"
+	GeneratorStart  OperationKind = "generator.start"
+	GeneratorStop   OperationKind = "generator.stop"
+	PipelineCreate  OperationKind = "pipeline.create"
+	PipelineDeploy  OperationKind = "pipeline.deploy"
+	PipelineRestart OperationKind = "pipeline.restart"
+	PipelineSave    OperationKind = "pipeline.save"
+	PipelineStop    OperationKind = "pipeline.stop"
+	TopicCreate     OperationKind = "topic.create"
 )
 
 // Valid indicates whether the value is a known member of the OperationKind enum.
@@ -112,6 +172,16 @@ func (e OperationKind) Valid() bool {
 	case GeneratorStart:
 		return true
 	case GeneratorStop:
+		return true
+	case PipelineCreate:
+		return true
+	case PipelineDeploy:
+		return true
+	case PipelineRestart:
+		return true
+	case PipelineSave:
+		return true
+	case PipelineStop:
 		return true
 	case TopicCreate:
 		return true
@@ -147,9 +217,109 @@ func (e OperationState) Valid() bool {
 	}
 }
 
+// Defines values for PipelineDesiredState.
+const (
+	PipelineDesiredStateRunning PipelineDesiredState = "running"
+	PipelineDesiredStateStopped PipelineDesiredState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the PipelineDesiredState enum.
+func (e PipelineDesiredState) Valid() bool {
+	switch e {
+	case PipelineDesiredStateRunning:
+		return true
+	case PipelineDesiredStateStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineIssueSeverity.
+const (
+	Error   PipelineIssueSeverity = "error"
+	Warning PipelineIssueSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the PipelineIssueSeverity enum.
+func (e PipelineIssueSeverity) Valid() bool {
+	switch e {
+	case Error:
+		return true
+	case Warning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineNodeKind.
+const (
+	Filter       PipelineNodeKind = "filter"
+	Map          PipelineNodeKind = "map"
+	SinkKafka    PipelineNodeKind = "sink.kafka"
+	SinkPostgres PipelineNodeKind = "sink.postgres"
+	SourceKafka  PipelineNodeKind = "source.kafka"
+	Validate     PipelineNodeKind = "validate"
+)
+
+// Valid indicates whether the value is a known member of the PipelineNodeKind enum.
+func (e PipelineNodeKind) Valid() bool {
+	switch e {
+	case Filter:
+		return true
+	case Map:
+		return true
+	case SinkKafka:
+		return true
+	case SinkPostgres:
+		return true
+	case SourceKafka:
+		return true
+	case Validate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineNodeOnError.
+const (
+	Dlq  PipelineNodeOnError = "dlq"
+	Fail PipelineNodeOnError = "fail"
+)
+
+// Valid indicates whether the value is a known member of the PipelineNodeOnError enum.
+func (e PipelineNodeOnError) Valid() bool {
+	switch e {
+	case Dlq:
+		return true
+	case Fail:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineSpecApiVersion.
+const (
+	Streamopsv1 PipelineSpecApiVersion = "streamops/v1"
+)
+
+// Valid indicates whether the value is a known member of the PipelineSpecApiVersion enum.
+func (e PipelineSpecApiVersion) Valid() bool {
+	switch e {
+	case Streamopsv1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ServiceHealthName.
 const (
 	ControlPlane ServiceHealthName = "control-plane"
+	Flink        ServiceHealthName = "flink"
 	Generator    ServiceHealthName = "generator"
 	Kafka        ServiceHealthName = "kafka"
 	Postgres     ServiceHealthName = "postgres"
@@ -159,6 +329,8 @@ const (
 func (e ServiceHealthName) Valid() bool {
 	switch e {
 	case ControlPlane:
+		return true
+	case Flink:
 		return true
 	case Generator:
 		return true
@@ -262,12 +434,56 @@ type ChatRequest struct {
 	Page *string `json:"page,omitempty"`
 }
 
+// CreatePipelineRequest defines model for CreatePipelineRequest.
+type CreatePipelineRequest struct {
+	Name string  `json:"name"`
+	Note *string `json:"note,omitempty"`
+
+	// Slug Used in topic and consumer group names. It cannot change later.
+	Slug string       `json:"slug"`
+	Spec PipelineSpec `json:"spec"`
+}
+
 // CreateTopicRequest defines model for CreateTopicRequest.
 type CreateTopicRequest struct {
 	Name        string `json:"name"`
 	Partitions  int    `json:"partitions"`
 	RetentionMs *int64 `json:"retention_ms,omitempty"`
 }
+
+// DeployRequest defines model for DeployRequest.
+type DeployRequest struct {
+	AllowStateLoss *bool              `json:"allow_state_loss,omitempty"`
+	VersionId      openapi_types.UUID `json:"version_id"`
+}
+
+// Deployment defines model for Deployment.
+type Deployment struct {
+	CreatedAt time.Time  `json:"created_at"`
+	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	Error     *string    `json:"error,omitempty"`
+
+	// FinalSnapshot Savepoint taken when it stopped.
+	FinalSnapshot  *string            `json:"final_snapshot,omitempty"`
+	FlinkJobId     string             `json:"flink_job_id"`
+	Id             openapi_types.UUID `json:"id"`
+	LastCheckpoint *string            `json:"last_checkpoint,omitempty"`
+
+	// RestoredFrom Snapshot it resumed from. Missing when it resumed from committed Kafka offsets.
+	RestoredFrom *string `json:"restored_from,omitempty"`
+
+	// StartedAt When every task was first running.
+	StartedAt *time.Time      `json:"started_at,omitempty"`
+	State     DeploymentState `json:"state"`
+
+	// StateAt When this state began.
+	StateAt   time.Time          `json:"state_at"`
+	Version   int                `json:"version"`
+	VersionId openapi_types.UUID `json:"version_id"`
+}
+
+// DeploymentState defines model for Deployment.State.
+type DeploymentState string
 
 // GeneratorConfig defines model for GeneratorConfig.
 type GeneratorConfig struct {
@@ -347,6 +563,38 @@ type Header struct {
 	Value Bytes  `json:"value"`
 }
 
+// JobCheckpoint defines model for JobCheckpoint.
+type JobCheckpoint struct {
+	At         time.Time `json:"at"`
+	DurationMs int64     `json:"duration_ms"`
+	Failure    *string   `json:"failure,omitempty"`
+	Id         int64     `json:"id"`
+	Path       *string   `json:"path,omitempty"`
+	Savepoint  bool      `json:"savepoint"`
+	SizeBytes  int64     `json:"size_bytes"`
+}
+
+// JobException defines model for JobException.
+type JobException struct {
+	At      time.Time `json:"at"`
+	Message string    `json:"message"`
+}
+
+// JobNode Counts are since the job last started or restarted.
+type JobNode struct {
+	// Backpressure Shared by nodes that Flink runs in one thread.
+	Backpressure      *JobNodeBackpressure `json:"backpressure,omitempty"`
+	Failed            *int64               `json:"failed,omitempty"`
+	NodeId            string               `json:"node_id"`
+	Passed            *int64               `json:"passed,omitempty"`
+	Received          *int64               `json:"received,omitempty"`
+	ReceivedPerSecond *float64             `json:"received_per_second,omitempty"`
+	Status            string               `json:"status"`
+}
+
+// JobNodeBackpressure Shared by nodes that Flink runs in one thread.
+type JobNodeBackpressure string
+
 // KafkaSummary defines model for KafkaSummary.
 type KafkaSummary struct {
 	Groups int `json:"groups"`
@@ -382,6 +630,22 @@ type MessageList struct {
 
 	// Scanned Messages examined to produce this page.
 	Scanned int `json:"scanned"`
+}
+
+// NodePreview defines model for NodePreview.
+type NodePreview struct {
+	// Error Why the first failed event failed.
+	Error *string `json:"error,omitempty"`
+
+	// ErrorOrigin topic:partition:offset of that event.
+	ErrorOrigin *string `json:"error_origin,omitempty"`
+	Failed      int     `json:"failed"`
+	NodeId      string  `json:"node_id"`
+	Passed      int     `json:"passed"`
+	Received    int     `json:"received"`
+
+	// Sample The newest event this node passed on, cut at 4 KB.
+	Sample *string `json:"sample,omitempty"`
 }
 
 // Operation defines model for Operation.
@@ -429,19 +693,153 @@ type Partition struct {
 	StartOffset int64   `json:"start_offset"`
 }
 
+// Pipeline defines model for Pipeline.
+type Pipeline struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Deployment The current deployment, or the last one. Missing if it was never deployed.
+	Deployment     *Deployment          `json:"deployment,omitempty"`
+	DesiredState   PipelineDesiredState `json:"desired_state"`
+	DesiredVersion *int                 `json:"desired_version,omitempty"`
+	Id             openapi_types.UUID   `json:"id"`
+	LatestVersion  int                  `json:"latest_version"`
+	Name           string               `json:"name"`
+	Slug           string               `json:"slug"`
+
+	// UnknownSince Set while Flink cannot be reached. The deployment's state is then the last one seen.
+	UnknownSince *time.Time `json:"unknown_since,omitempty"`
+}
+
+// PipelineDesiredState defines model for Pipeline.DesiredState.
+type PipelineDesiredState string
+
+// PipelineDetail defines model for PipelineDetail.
+type PipelineDetail struct {
+	Deployments []Deployment      `json:"deployments"`
+	Pipeline    Pipeline          `json:"pipeline"`
+	Versions    []PipelineVersion `json:"versions"`
+}
+
+// PipelineIssue defines model for PipelineIssue.
+type PipelineIssue struct {
+	// Field The setting at fault, such as expression or set.total_cents.
+	Field   *string `json:"field,omitempty"`
+	Message string  `json:"message"`
+
+	// NodeId Missing when it concerns the whole pipeline.
+	NodeId   *string               `json:"node_id,omitempty"`
+	Severity PipelineIssueSeverity `json:"severity"`
+}
+
+// PipelineIssueSeverity defines model for PipelineIssue.Severity.
+type PipelineIssueSeverity string
+
+// PipelineIssues defines model for PipelineIssues.
+type PipelineIssues struct {
+	Items []PipelineIssue `json:"items"`
+}
+
+// PipelineJob defines model for PipelineJob.
+type PipelineJob struct {
+	At                   time.Time `json:"at"`
+	CheckpointsCompleted int64     `json:"checkpoints_completed"`
+	CheckpointsFailed    int64     `json:"checkpoints_failed"`
+
+	// CommittedLag Events after the last checkpoint. It rises and falls with the checkpoint interval.
+	CommittedLag *int64 `json:"committed_lag,omitempty"`
+
+	// Exceptions Newest first.
+	Exceptions           []JobException `json:"exceptions"`
+	JobId                string         `json:"job_id"`
+	LastCheckpoint       *JobCheckpoint `json:"last_checkpoint,omitempty"`
+	LastFailedCheckpoint *JobCheckpoint `json:"last_failed_checkpoint,omitempty"`
+	Nodes                []JobNode      `json:"nodes"`
+
+	// ProcessingLag Events the source has yet to read. Missing while the job restarts.
+	ProcessingLag *int64     `json:"processing_lag,omitempty"`
+	StartedAt     *time.Time `json:"started_at,omitempty"`
+
+	// State Flink's own name, such as RUNNING or RESTARTING.
+	State string `json:"state"`
+}
+
+// PipelineList defines model for PipelineList.
+type PipelineList struct {
+	Items []Pipeline `json:"items"`
+}
+
+// PipelineNode defines model for PipelineNode.
+type PipelineNode struct {
+	// Config source.kafka has topic and startFrom (earliest or latest); validate has schema; filter has expression; map has set, an object of field to expression; sink.postgres has table, columns and key; sink.kafka has topic.
+	Config json.RawMessage  `json:"config"`
+	Id     string           `json:"id"`
+	Kind   PipelineNodeKind `json:"kind"`
+
+	// OnError What to do with an event the node cannot process. Default dlq.
+	OnError *PipelineNodeOnError `json:"onError,omitempty"`
+}
+
+// PipelineNodeKind defines model for PipelineNode.Kind.
+type PipelineNodeKind string
+
+// PipelineNodeOnError What to do with an event the node cannot process. Default dlq.
+type PipelineNodeOnError string
+
+// PipelinePreview defines model for PipelinePreview.
+type PipelinePreview struct {
+	// Events Messages read from the source topic.
+	Events int           `json:"events"`
+	Nodes  []NodePreview `json:"nodes"`
+}
+
+// PipelineSpec defines model for PipelineSpec.
+type PipelineSpec struct {
+	ApiVersion           PipelineSpecApiVersion `json:"apiVersion"`
+	CheckpointIntervalMs int64                  `json:"checkpointIntervalMs"`
+
+	// Edges Pairs of node IDs, from and to.
+	Edges       [][]string     `json:"edges"`
+	Nodes       []PipelineNode `json:"nodes"`
+	Parallelism int            `json:"parallelism"`
+}
+
+// PipelineSpecApiVersion defines model for PipelineSpec.ApiVersion.
+type PipelineSpecApiVersion string
+
+// PipelineVersion defines model for PipelineVersion.
+type PipelineVersion struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Note      string             `json:"note"`
+	Spec      PipelineSpec       `json:"spec"`
+	Version   int                `json:"version"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
-	// Code Stable. One of invalid_request, not_found, forbidden_origin, idempotency_conflict, conflict, busy, upstream_unavailable, internal.
+	// Code Stable. One of invalid_request, not_found, forbidden_origin, idempotency_conflict, conflict, state_loss, invalid_pipeline, busy, upstream_unavailable, internal.
 	Code   string  `json:"code"`
 	Detail *string `json:"detail,omitempty"`
 
 	// Field The request field at fault.
 	Field *string `json:"field,omitempty"`
 
+	// Issues Set when code is invalid_pipeline.
+	Issues *[]PipelineIssue `json:"issues,omitempty"`
+
+	// NodeId The pipeline node at fault.
+	NodeId *string `json:"node_id,omitempty"`
+
 	// Service Set when code is upstream_unavailable.
 	Service *string `json:"service,omitempty"`
 	Status  int     `json:"status"`
 	Title   string  `json:"title"`
+}
+
+// SaveVersionRequest defines model for SaveVersionRequest.
+type SaveVersionRequest struct {
+	Note *string      `json:"note,omitempty"`
+	Spec PipelineSpec `json:"spec"`
 }
 
 // ServiceHealth defines model for ServiceHealth.
@@ -462,6 +860,32 @@ type ServiceHealthName string
 
 // ServiceHealthStatus defines model for ServiceHealth.Status.
 type ServiceHealthStatus string
+
+// SinkColumn defines model for SinkColumn.
+type SinkColumn struct {
+	Name string `json:"name"`
+
+	// Required Not null and without a default.
+	Required bool   `json:"required"`
+	Type     string `json:"type"`
+}
+
+// SinkTable defines model for SinkTable.
+type SinkTable struct {
+	Columns []SinkColumn `json:"columns"`
+
+	// Keys Primary key and unique constraints. An upsert key must be one of them.
+	Keys [][]string `json:"keys"`
+	Name string     `json:"name"`
+
+	// Problem Why a pipeline cannot write to it.
+	Problem *string `json:"problem,omitempty"`
+}
+
+// SinkTableList defines model for SinkTableList.
+type SinkTableList struct {
+	Items []SinkTable `json:"items"`
+}
 
 // StartGeneratorRequest defines model for StartGeneratorRequest.
 type StartGeneratorRequest struct {
@@ -573,6 +997,36 @@ type ListMessagesParams struct {
 	MaxValueBytes *int    `form:"max_value_bytes,omitempty" json:"max_value_bytes,omitempty"`
 }
 
+// CreatePipelineParams defines parameters for CreatePipeline.
+type CreatePipelineParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DeployPipelineParams defines parameters for DeployPipeline.
+type DeployPipelineParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// RestartPipelineParams defines parameters for RestartPipeline.
+type RestartPipelineParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// StopPipelineParams defines parameters for StopPipeline.
+type StopPipelineParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// SavePipelineVersionParams defines parameters for SavePipelineVersion.
+type SavePipelineVersionParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // AssistantChatJSONRequestBody defines body for AssistantChat for application/json ContentType.
 type AssistantChatJSONRequestBody = ChatRequest
 
@@ -581,6 +1035,21 @@ type StartGeneratorJSONRequestBody = StartGeneratorRequest
 
 // CreateTopicJSONRequestBody defines body for CreateTopic for application/json ContentType.
 type CreateTopicJSONRequestBody = CreateTopicRequest
+
+// CreatePipelineJSONRequestBody defines body for CreatePipeline for application/json ContentType.
+type CreatePipelineJSONRequestBody = CreatePipelineRequest
+
+// PreviewPipelineJSONRequestBody defines body for PreviewPipeline for application/json ContentType.
+type PreviewPipelineJSONRequestBody = PipelineSpec
+
+// ValidatePipelineJSONRequestBody defines body for ValidatePipeline for application/json ContentType.
+type ValidatePipelineJSONRequestBody = PipelineSpec
+
+// DeployPipelineJSONRequestBody defines body for DeployPipeline for application/json ContentType.
+type DeployPipelineJSONRequestBody = DeployRequest
+
+// SavePipelineVersionJSONRequestBody defines body for SavePipelineVersion for application/json ContentType.
+type SavePipelineVersionJSONRequestBody = SaveVersionRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -629,6 +1098,39 @@ type ServerInterface interface {
 	// GetOverview Service health, throughput, lag and recent generator runs
 	// (GET /overview)
 	GetOverview(w http.ResponseWriter, r *http.Request)
+
+	// (GET /pipelines)
+	ListPipelines(w http.ResponseWriter, r *http.Request)
+	// CreatePipeline Create a pipeline and its first version
+	// (POST /pipelines)
+	CreatePipeline(w http.ResponseWriter, r *http.Request, params CreatePipelineParams)
+	// PreviewPipeline Run recent events through the validate, filter and map nodes
+	// (POST /pipelines/preview)
+	PreviewPipeline(w http.ResponseWriter, r *http.Request)
+	// ValidatePipeline Check a spec without saving it
+	// (POST /pipelines/validate)
+	ValidatePipeline(w http.ResponseWriter, r *http.Request)
+
+	// (GET /pipelines/{id})
+	GetPipeline(w http.ResponseWriter, r *http.Request, id Id)
+	// DeployPipeline Run a version, replacing the one that is running
+	// (POST /pipelines/{id}/deploy)
+	DeployPipeline(w http.ResponseWriter, r *http.Request, id Id, params DeployPipelineParams)
+	// GetPipelineJob The running job as Flink reports it now
+	// (GET /pipelines/{id}/job)
+	GetPipelineJob(w http.ResponseWriter, r *http.Request, id Id)
+	// RestartPipeline Stop and start the same version
+	// (POST /pipelines/{id}/restart)
+	RestartPipeline(w http.ResponseWriter, r *http.Request, id Id, params RestartPipelineParams)
+	// StopPipeline Stop with a savepoint, so a later deploy resumes from here
+	// (POST /pipelines/{id}/stop)
+	StopPipeline(w http.ResponseWriter, r *http.Request, id Id, params StopPipelineParams)
+	// SavePipelineVersion Save a new version
+	// (POST /pipelines/{id}/versions)
+	SavePipelineVersion(w http.ResponseWriter, r *http.Request, id Id, params SavePipelineVersionParams)
+	// ListSinkTables Tables that a PostgreSQL sink can write to
+	// (GET /sinks/postgres/tables)
+	ListSinkTables(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1144,6 +1646,375 @@ func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListPipelines operation middleware
+func (siw *ServerInterfaceWrapper) ListPipelines(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPipelines(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePipeline operation middleware
+func (siw *ServerInterfaceWrapper) CreatePipeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreatePipelineParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePipeline(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewPipeline operation middleware
+func (siw *ServerInterfaceWrapper) PreviewPipeline(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewPipeline(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidatePipeline operation middleware
+func (siw *ServerInterfaceWrapper) ValidatePipeline(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidatePipeline(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPipeline operation middleware
+func (siw *ServerInterfaceWrapper) GetPipeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPipeline(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeployPipeline operation middleware
+func (siw *ServerInterfaceWrapper) DeployPipeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeployPipelineParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeployPipeline(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPipelineJob operation middleware
+func (siw *ServerInterfaceWrapper) GetPipelineJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPipelineJob(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestartPipeline operation middleware
+func (siw *ServerInterfaceWrapper) RestartPipeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestartPipelineParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartPipeline(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopPipeline operation middleware
+func (siw *ServerInterfaceWrapper) StopPipeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StopPipelineParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopPipeline(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SavePipelineVersion operation middleware
+func (siw *ServerInterfaceWrapper) SavePipelineVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SavePipelineVersionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SavePipelineVersion(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSinkTables operation middleware
+func (siw *ServerInterfaceWrapper) ListSinkTables(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSinkTables(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1276,6 +2147,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/generators", wrapper.StartGenerator)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/generators/{id}", wrapper.GetGenerator)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/generators/{id}/stop", wrapper.StopGenerator)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pipelines", wrapper.ListPipelines)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines", wrapper.CreatePipeline)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/validate", wrapper.ValidatePipeline)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/preview", wrapper.PreviewPipeline)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pipelines/{id}", wrapper.GetPipeline)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/{id}/versions", wrapper.SavePipelineVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/{id}/deploy", wrapper.DeployPipeline)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/{id}/stop", wrapper.StopPipeline)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/{id}/restart", wrapper.RestartPipeline)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pipelines/{id}/job", wrapper.GetPipelineJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sinks/postgres/tables", wrapper.ListSinkTables)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/operations/{id}", wrapper.GetOperation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/assistant", wrapper.GetAssistant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/assistant/chat", wrapper.AssistantChat)

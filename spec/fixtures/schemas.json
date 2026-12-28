@@ -1,0 +1,33 @@
+{
+  "comment": "Every case runs in Go and in Java. A schema is JSON Schema 2020-12.",
+  "cases": [
+    {"schema": {"type": "object", "required": ["order_id", "amount_cents"]}, "event": "{\"order_id\":\"a\",\"amount_cents\":1}", "valid": true},
+    {"schema": {"type": "object", "required": ["order_id", "amount_cents"]}, "event": "{\"order_id\":\"a\"}", "valid": false},
+    {"schema": {"type": "object"}, "event": "[]", "valid": false},
+    {"schema": {"properties": {"a": {"type": "integer"}}}, "event": "{\"a\":1}", "valid": true},
+    {"schema": {"properties": {"a": {"type": "integer"}}}, "event": "{\"a\":1.0}", "valid": true},
+    {"schema": {"properties": {"a": {"type": "integer"}}}, "event": "{\"a\":1.5}", "valid": false},
+    {"schema": {"properties": {"a": {"type": "integer"}}}, "event": "{\"a\":\"1\"}", "valid": false},
+    {"schema": {"properties": {"a": {"type": "integer"}}}, "event": "{}", "valid": true},
+    {"schema": {"properties": {"a": {"type": "string"}}}, "event": "{\"a\":null}", "valid": false},
+    {"schema": {"properties": {"a": {"type": ["string", "null"]}}}, "event": "{\"a\":null}", "valid": true},
+    {"schema": {"properties": {"a": {"minimum": 0}}}, "event": "{\"a\":-0.01}", "valid": false},
+    {"schema": {"properties": {"a": {"multipleOf": 0.01}}}, "event": "{\"a\":12.34}", "valid": true},
+    {"schema": {"properties": {"a": {"minLength": 6}}}, "event": "{\"a\":\"héllo😀\"}", "valid": true},
+    {"schema": {"properties": {"a": {"pattern": "^ord-[0-9]+$"}}}, "event": "{\"a\":\"ord-12\"}", "valid": true},
+    {"schema": {"properties": {"a": {"pattern": "^ord-[0-9]+$"}}}, "event": "{\"a\":\"ord-\"}", "valid": false},
+    {"schema": {"properties": {"a": {"pattern": "b"}}}, "event": "{\"a\":\"abc\"}", "valid": true},
+    {"schema": {"properties": {"a": {"enum": [1, "x"]}}}, "event": "{\"a\":1.0}", "valid": true},
+    {"schema": {"properties": {"a": {"const": "USD"}}}, "event": "{\"a\":\"EUR\"}", "valid": false},
+    {"schema": {"properties": {"a": {"items": {"$ref": "#/$defs/i"}}}, "$defs": {"i": {"required": ["sku"]}}}, "event": "{\"a\":[{\"sku\":1},{}]}", "valid": false},
+    {"schema": {"additionalProperties": false, "properties": {"a": {}}}, "event": "{\"a\":1,\"b\":2}", "valid": false},
+    {"schema": {"oneOf": [{"required": ["a"]}, {"required": ["b"]}]}, "event": "{\"a\":1,\"b\":2}", "valid": false},
+    {"schema": {"properties": {"a": {"uniqueItems": true}}}, "event": "{\"a\":[1,1.0]}", "valid": false},
+    {"schema": {"properties": {"a": {"format": "date-time"}}}, "event": "{\"a\":\"not a date\"}", "valid": true},
+    {"schema": {"properties": {"a": {"minItems": 1}}}, "event": "{\"a\":[]}", "valid": false},
+    {"schema": true, "event": "{}", "valid": true},
+    {"schema": {"type": "objekt"}, "event": "{}", "rejected": true},
+    {"schema": {"$ref": "https://example.com/schema.json"}, "event": "{}", "rejected": true},
+    {"schema": {"$ref": "file:///etc/passwd"}, "event": "{}", "rejected": true}
+  ]
+}

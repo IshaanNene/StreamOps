@@ -149,6 +149,131 @@ paths:
         "202": {$ref: "#/components/responses/Accepted"}
         default: {$ref: "#/components/responses/Problem"}
 
+  /pipelines:
+    get:
+      operationId: listPipelines
+      responses:
+        "200":
+          description: Every pipeline, by name.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PipelineList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createPipeline
+      summary: Create a pipeline and its first version
+      description: The new pipeline's ID is the operation's target_id. It can be read at once.
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CreatePipelineRequest"}}}
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/validate:
+    post:
+      operationId: validatePipeline
+      summary: Check a spec without saving it
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/PipelineSpec"}}}
+      responses:
+        "200":
+          description: What was found. No errors means it can be deployed.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PipelineIssues"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/preview:
+    post:
+      operationId: previewPipeline
+      summary: Run recent events through the validate, filter and map nodes
+      description: Reads the newest messages of the source topic. Nothing is written and no job is started.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/PipelineSpec"}}}
+      responses:
+        "200":
+          description: What each node did.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PipelinePreview"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}:
+    get:
+      operationId: getPipeline
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: The pipeline with its latest 50 versions and deployments.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PipelineDetail"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/versions:
+    post:
+      operationId: savePipelineVersion
+      summary: Save a new version
+      description: Versions never change. Saving does not deploy.
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/SaveVersionRequest"}}}
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/deploy:
+    post:
+      operationId: deployPipeline
+      summary: Run a version, replacing the one that is running
+      description: >
+        The running job stops with a savepoint and the new one resumes from it.
+        A change that would lose the pipeline's position is a 409 with code
+        state_loss until allow_state_loss is set.
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/DeployRequest"}}}
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/stop:
+    post:
+      operationId: stopPipeline
+      summary: Stop with a savepoint, so a later deploy resumes from here
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/restart:
+    post:
+      operationId: restartPipeline
+      summary: Stop and start the same version
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/job:
+    get:
+      operationId: getPipelineJob
+      summary: The running job as Flink reports it now
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: Read from Flink and Kafka on each request.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PipelineJob"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /sinks/postgres/tables:
+    get:
+      operationId: listSinkTables
+      summary: Tables that a PostgreSQL sink can write to
+      responses:
+        "200":
+          description: Tables in the sink database.
+          content: {application/json: {schema: {$ref: "#/components/schemas/SinkTableList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
   /operations/{id}:
     get:
       operationId: getOperation
@@ -216,16 +341,19 @@ components:
           type: string
           description: >
             Stable. One of invalid_request, not_found, forbidden_origin,
-            idempotency_conflict, conflict, busy, upstream_unavailable, internal.
+            idempotency_conflict, conflict, state_loss, invalid_pipeline, busy,
+            upstream_unavailable, internal.
         detail: {type: string}
         service: {type: string, description: Set when code is upstream_unavailable.}
         field: {type: string, description: The request field at fault.}
+        node_id: {type: string, description: The pipeline node at fault.}
+        issues: {type: array, items: {$ref: "#/components/schemas/PipelineIssue"}, description: Set when code is invalid_pipeline.}
 
     ServiceHealth:
       type: object
       required: [name, status, since, checked_at]
       properties:
-        name: {type: string, enum: [control-plane, postgres, kafka, generator]}
+        name: {type: string, enum: [control-plane, postgres, kafka, flink, generator]}
         status: {type: string, enum: [up, down, unknown]}
         since: {type: string, format: date-time, description: When this status began.}
         checked_at: {type: string, format: date-time}
@@ -462,12 +590,238 @@ components:
         items: {type: array, items: {$ref: "#/components/schemas/GeneratorRun"}}
         next_cursor: {type: string, format: uuid}
 
+    PipelineNode:
+      type: object
+      required: [id, kind, config]
+      properties:
+        id: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,39}$'}
+        kind: {type: string, enum: [source.kafka, validate, filter, map, sink.postgres, sink.kafka]}
+        onError: {type: string, enum: [dlq, fail], description: What to do with an event the node cannot process. Default dlq.}
+        config:
+          type: object
+          additionalProperties: true
+          x-go-type: json.RawMessage
+          description: >
+            source.kafka has topic and startFrom (earliest or latest); validate has
+            schema; filter has expression; map has set, an object of field to
+            expression; sink.postgres has table, columns and key; sink.kafka has topic.
+
+    PipelineSpec:
+      type: object
+      required: [apiVersion, parallelism, checkpointIntervalMs, nodes, edges]
+      properties:
+        apiVersion: {type: string, enum: [streamops/v1]}
+        parallelism: {type: integer, minimum: 1, maximum: 128}
+        checkpointIntervalMs: {type: integer, format: int64, minimum: 1000, maximum: 600000}
+        nodes: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/PipelineNode"}}
+        edges:
+          type: array
+          maxItems: 200
+          description: Pairs of node IDs, from and to.
+          items: {type: array, minItems: 2, maxItems: 2, items: {type: string}}
+
+    PipelineIssue:
+      type: object
+      required: [severity, message]
+      properties:
+        severity: {type: string, enum: [error, warning]}
+        message: {type: string}
+        node_id: {type: string, description: Missing when it concerns the whole pipeline.}
+        field: {type: string, description: "The setting at fault, such as expression or set.total_cents."}
+
+    PipelineIssues:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/PipelineIssue"}}
+
+    NodePreview:
+      type: object
+      required: [node_id, received, passed, failed]
+      properties:
+        node_id: {type: string}
+        received: {type: integer}
+        passed: {type: integer}
+        failed: {type: integer}
+        error: {type: string, description: Why the first failed event failed.}
+        error_origin: {type: string, description: "topic:partition:offset of that event."}
+        sample: {type: string, description: "The newest event this node passed on, cut at 4 KB."}
+
+    PipelinePreview:
+      type: object
+      required: [events, nodes]
+      properties:
+        events: {type: integer, description: Messages read from the source topic.}
+        nodes: {type: array, items: {$ref: "#/components/schemas/NodePreview"}}
+
+    PipelineVersion:
+      type: object
+      required: [id, version, spec, note, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer}
+        spec: {$ref: "#/components/schemas/PipelineSpec"}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
+
+    Deployment:
+      type: object
+      required: [id, version_id, version, state, state_at, flink_job_id, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        version_id: {type: string, format: uuid}
+        version: {type: integer}
+        state: {type: string, enum: [pending, starting, running, failing, stopping, stopped, failed]}
+        state_at: {type: string, format: date-time, description: When this state began.}
+        flink_job_id: {type: string}
+        restored_from: {type: string, description: Snapshot it resumed from. Missing when it resumed from committed Kafka offsets.}
+        last_checkpoint: {type: string}
+        final_snapshot: {type: string, description: Savepoint taken when it stopped.}
+        error: {type: string}
+        created_at: {type: string, format: date-time}
+        started_at: {type: string, format: date-time, description: When every task was first running.}
+        ended_at: {type: string, format: date-time}
+
+    Pipeline:
+      type: object
+      required: [id, slug, name, desired_state, latest_version, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        desired_state: {type: string, enum: [running, stopped]}
+        desired_version: {type: integer}
+        latest_version: {type: integer}
+        created_at: {type: string, format: date-time}
+        deployment:
+          description: The current deployment, or the last one. Missing if it was never deployed.
+          allOf: [{$ref: "#/components/schemas/Deployment"}]
+        unknown_since:
+          type: string
+          format: date-time
+          description: Set while Flink cannot be reached. The deployment's state is then the last one seen.
+
+    PipelineList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Pipeline"}}
+
+    PipelineDetail:
+      type: object
+      required: [pipeline, versions, deployments]
+      properties:
+        pipeline: {$ref: "#/components/schemas/Pipeline"}
+        versions: {type: array, items: {$ref: "#/components/schemas/PipelineVersion"}}
+        deployments: {type: array, items: {$ref: "#/components/schemas/Deployment"}}
+
+    CreatePipelineRequest:
+      type: object
+      required: [name, slug, spec]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        slug:
+          type: string
+          pattern: '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'
+          description: Used in topic and consumer group names. It cannot change later.
+        spec: {$ref: "#/components/schemas/PipelineSpec"}
+        note: {type: string, maxLength: 500}
+
+    SaveVersionRequest:
+      type: object
+      required: [spec]
+      properties:
+        spec: {$ref: "#/components/schemas/PipelineSpec"}
+        note: {type: string, maxLength: 500}
+
+    DeployRequest:
+      type: object
+      required: [version_id]
+      properties:
+        version_id: {type: string, format: uuid}
+        allow_state_loss: {type: boolean}
+
+    JobNode:
+      type: object
+      required: [node_id, status]
+      description: Counts are since the job last started or restarted.
+      properties:
+        node_id: {type: string}
+        status: {type: string}
+        received: {type: integer, format: int64}
+        passed: {type: integer, format: int64}
+        failed: {type: integer, format: int64}
+        received_per_second: {type: number, format: double}
+        backpressure: {type: string, enum: [ok, low, high], description: Shared by nodes that Flink runs in one thread.}
+
+    JobCheckpoint:
+      type: object
+      required: [id, at, duration_ms, size_bytes, savepoint]
+      properties:
+        id: {type: integer, format: int64}
+        at: {type: string, format: date-time}
+        duration_ms: {type: integer, format: int64}
+        size_bytes: {type: integer, format: int64}
+        savepoint: {type: boolean}
+        path: {type: string}
+        failure: {type: string}
+
+    JobException:
+      type: object
+      required: [at, message]
+      properties:
+        at: {type: string, format: date-time}
+        message: {type: string}
+
+    PipelineJob:
+      type: object
+      required: [job_id, state, at, nodes, exceptions, checkpoints_completed, checkpoints_failed]
+      properties:
+        job_id: {type: string}
+        state: {type: string, description: "Flink's own name, such as RUNNING or RESTARTING."}
+        at: {type: string, format: date-time}
+        started_at: {type: string, format: date-time}
+        nodes: {type: array, items: {$ref: "#/components/schemas/JobNode"}}
+        checkpoints_completed: {type: integer, format: int64}
+        checkpoints_failed: {type: integer, format: int64}
+        last_checkpoint: {$ref: "#/components/schemas/JobCheckpoint"}
+        last_failed_checkpoint: {$ref: "#/components/schemas/JobCheckpoint"}
+        exceptions: {type: array, items: {$ref: "#/components/schemas/JobException"}, description: Newest first.}
+        processing_lag: {type: integer, format: int64, description: Events the source has yet to read. Missing while the job restarts.}
+        committed_lag: {type: integer, format: int64, description: Events after the last checkpoint. It rises and falls with the checkpoint interval.}
+
+    SinkColumn:
+      type: object
+      required: [name, type, required]
+      properties:
+        name: {type: string}
+        type: {type: string}
+        required: {type: boolean, description: Not null and without a default.}
+
+    SinkTable:
+      type: object
+      required: [name, columns, keys]
+      properties:
+        name: {type: string}
+        columns: {type: array, items: {$ref: "#/components/schemas/SinkColumn"}}
+        keys:
+          type: array
+          description: Primary key and unique constraints. An upsert key must be one of them.
+          items: {type: array, items: {type: string}}
+        problem: {type: string, description: Why a pipeline cannot write to it.}
+
+    SinkTableList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/SinkTable"}}
+
     Operation:
       type: object
       required: [id, kind, target_type, target_id, state, attempts, created_at]
       properties:
         id: {type: string, format: uuid}
-        kind: {type: string, enum: [topic.create, generator.start, generator.stop]}
+        kind: {type: string, enum: [topic.create, generator.start, generator.stop, pipeline.create, pipeline.save, pipeline.deploy, pipeline.stop, pipeline.restart]}
         target_type: {type: string}
         target_id: {type: string}
         state: {type: string, enum: [queued, running, succeeded, failed, cancelled]}

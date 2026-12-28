@@ -10,7 +10,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--mono" });
 export const viewport: Viewport = { colorScheme: "light", themeColor: "#f6f4ed" };
 export const metadata: Metadata = {
   title: { default: "StreamOps: find the event that broke your pipeline", template: "%s | StreamOps" },
-  description: "An open source console for Kafka. Browse topics, open a broken event, watch consumer lag, and ask questions with your own model.",
+  description: "An open source console for Kafka. Build Flink pipelines, open a broken event, watch consumer lag, and ask questions with your own model.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

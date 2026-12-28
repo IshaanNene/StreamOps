@@ -18,11 +18,14 @@ import (
 	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/assistant"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/config"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/flink"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/generators"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/kafka"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/monitor"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/ops"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/reconcile"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/server"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/sinkdb"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/store"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/stream"
 )
@@ -84,23 +87,28 @@ func run(cfg config.Config) error {
 	hub := stream.NewHub()
 	gc := generators.NewClient(cfg.GeneratorURL)
 	gen := generators.New(db, gc, kc, hub.Publish)
+	fc := flink.New(cfg.FlinkURL)
+	rec := reconcile.New(db, fc, kc, hub.Publish)
 	mon := monitor.New([]monitor.Probe{
 		{Name: api.ControlPlane, Check: func(context.Context) (string, error) { return "", nil }},
 		{Name: api.Postgres, Check: db.Ping},
 		{Name: api.Kafka, Check: kc.Ping},
+		{Name: api.Flink, Check: fc.Ping},
 		{Name: api.Generator, Check: gc.Ping},
 	}, kc.Sample, func(ctx context.Context, n int) ([]api.GeneratorRun, error) { return db.ListRuns(ctx, nil, n) }, hub.Publish)
 
 	handlers := map[api.OperationKind]ops.Handler{api.TopicCreate: server.CreateTopicHandler(kc)}
 	maps.Copy(handlers, gen.Handlers())
+	maps.Copy(handlers, server.PipelineHandlers(rec))
 	worker := ops.NewWorker(db, hub.Publish, handlers)
 
-	chat, err := assistant.New(cfg.Assistant, assistant.Tools(mon.Overview, kc, func(ctx context.Context) ([]api.GeneratorRun, error) { return db.ListRuns(ctx, nil, 20) }))
+	chat, err := assistant.New(cfg.Assistant, assistant.Tools(mon.Overview, kc, func(ctx context.Context) ([]api.GeneratorRun, error) { return db.ListRuns(ctx, nil, 20) }, db.ListPipelines))
 	if err != nil {
 		return err
 	}
 
-	s := &server.Server{Assistant: chat, Store: db, Kafka: kc, Generators: gen, Monitor: mon, Worker: worker, Hub: hub, AllowedHosts: cfg.AllowedHosts}
+	s := &server.Server{Assistant: chat, Store: db, Kafka: kc, Generators: gen, Monitor: mon, Worker: worker, Hub: hub, Reconciler: rec, Flink: fc,
+		Sink: sinkdb.New(cfg.SinkURL, cfg.SinkPassFile), AllowedHosts: cfg.AllowedHosts}
 	srv := &http.Server{Addr: cfg.Addr, Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 
 	var wg sync.WaitGroup
@@ -112,6 +120,7 @@ func run(cfg config.Config) error {
 	wg.Go(func() { mon.Run(ctx) })
 	wg.Go(func() { worker.Run(ctx) })
 	wg.Go(func() { gen.Follow(ctx) })
+	wg.Go(func() { rec.Run(ctx) })
 	wg.Go(func() {
 		slog.Info("listening", "addr", cfg.Addr)
 		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {

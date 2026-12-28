@@ -47,7 +47,7 @@ export const groups: Group[] = [
     id: "processing", title: "Processing", protocol: "Flink and Spark REST APIs",
     text: "Build a pipeline as a graph and run it on a real engine. No code is generated, so a fix deploys as a new version of the graph.",
     items: [
-      { name: "Apache Flink", note: "Streaming pipelines, milestone 2", stage: "planned" },
+      { name: "Apache Flink", note: "Runs your pipelines. Version 2.2 is bundled", stage: "built" },
       { name: "Apache Spark", note: "Batch reconciliation, milestone 5", stage: "planned" },
       { name: "Kubernetes", note: "Helm chart and operators, milestone 6", stage: "planned" },
     ],
@@ -56,7 +56,7 @@ export const groups: Group[] = [
     id: "stores", title: "Databases and storage", protocol: "PostgreSQL, S3 API, Kafka Connect REST API",
     text: "Kafka Connect already has connectors for hundreds of systems. StreamOps will manage them in your Connect cluster instead of rewriting them.",
     items: [
-      { name: "PostgreSQL", note: "Built-in sink with proof of delivery, milestone 2", stage: "planned" },
+      { name: "PostgreSQL", note: "Pipelines write to the bundled database. Your own comes later", stage: "built" },
       { name: "Amazon S3", note: "And other S3-compatible stores, milestone 5", stage: "planned" },
       { name: "Debezium", note: "Database changes as events, with Kafka Connect", stage: "planned" },
       { name: "Snowflake", note: "With Kafka Connect", stage: "planned" },

@@ -1,6 +1,6 @@
 # StreamOps technical specification
 
-Status: 27 December 2026. Milestone 1 is built. Milestones 2 to 7 are not. Connectors, bring-your-own-cloud and the assistant are designed in [PLATFORM.md](PLATFORM.md).
+Status: 28 December 2026. Milestones 1 and 2 are built. Milestones 3 to 7 are not. Connectors, bring-your-own-cloud and the assistant are designed in [PLATFORM.md](PLATFORM.md).
 
 StreamOps is a self-hosted control plane for streaming data pipelines. It runs real Kafka, Flink and Spark, and gives an operator one place to build a pipeline, see why it broke, fix it, and replay what failed.
 
@@ -129,7 +129,8 @@ stateDiagram-v2
   [*] --> pending
   pending --> starting: previous job ended
   starting --> running: all tasks running
-  starting --> failed: submit rejected or timed out
+  starting --> failing: not running after 2 min
+  starting --> failed: submit rejected
   running --> failing: job restarting
   failing --> running: recovered
   running --> stopping: stop or upgrade
@@ -140,12 +141,14 @@ stateDiagram-v2
 ```
 
 - **Idempotent submit.** The Flink job ID is generated and stored before submission, and Flink accepts a caller-chosen `jobId`. After a crash the reconciler looks for that ID instead of submitting again.
+- **A job that Flink has lost** is started again from its last checkpoint. A Flink session cluster forgets its jobs when the JobManager restarts.
+- **A snapshot that is missing** is replaced by the offsets committed in Kafka. They are never ahead of what was stored.
 - **One active job per pipeline** is enforced by a partial unique index, not by application code.
 - **Upgrade from a healthy job:** stop with savepoint, then start the new version from it.
 - **Upgrade from a crash-looping job:** a savepoint is not possible, so cancel and start from the latest retained checkpoint. Checkpoints are configured to survive cancellation.
-- **State compatibility:** each operator's UID comes from its node ID. If a change would drop state, the deploy stops and asks for confirmation, naming the nodes affected.
+- **State compatibility:** the only state so far is the source's position. Its operator UID comes from its node ID and topic. If a new version reads another topic, the deploy stops and asks for confirmation, naming the node.
 
-`Runtime` is the interface that separates the two deployment modes. Compose submits to a Flink session cluster over REST. Kubernetes writes a `FlinkDeployment` resource.
+Compose submits to a Flink session cluster over REST. Kubernetes will write a `FlinkDeployment` resource, behind an interface called `Runtime` (milestone 6).
 
 ## 4. Pipelines
 
@@ -164,13 +167,13 @@ stateDiagram-v2
     {"id": "price", "kind": "map", "onError": "dlq",
      "config": {"set": {"total_cents": "event.amount_cents - event.discount.amount_cents"}}},
     {"id": "store", "kind": "sink.postgres",
-     "config": {"table": "orders", "key": ["order_id"], "mode": "upsert"}}
+     "config": {"table": "orders", "columns": ["order_id", "total_cents"], "key": ["order_id"]}}
   ],
   "edges": [["orders", "check"], ["check", "price"], ["price", "store"]]
 }
 ```
 
-This example has a deliberate bug: `price` fails on any order without a `discount`. It is the break used in the demo.
+This example has a deliberate bug: `price` fails on any order without a `discount`. It is the break used in the demo. The console's starting example is the same pipeline with the bug fixed.
 
 | Node | Milestone | Notes |
 |---|---|---|
@@ -184,7 +187,12 @@ This example has a deliberate bug: `price` fails on any order without a `discoun
 
 **CEL** is the expression language because it has maintained Go and Java implementations. The control plane validates and dry-runs with the same language the runner executes. A shared fixture suite runs against both in CI. Any disagreement fails the build, because dry-run results would otherwise be misleading.
 
-Validation rejects cycles, unreachable nodes, missing sinks, invalid expressions, unknown topics, and total parallelism above the available slots.
+- A number written with digits only is a 64-bit integer. Any other number is a double. A number that fits neither is an error in the event, never rounded.
+- One difference is known and accepted: `<` and `>` on strings order characters above U+FFFF differently in Go and Java.
+
+Validation rejects cycles, unreachable nodes, missing sinks, invalid expressions, unknown topics and tables, and parallelism above the slots that Flink has. Those slots are shared, so a valid pipeline can still wait for another one to stop. The console then says so.
+
+**Preview** runs the newest 200 events of the topic through the `validate`, `filter` and `map` nodes and shows what each did. It writes nothing.
 
 ### 4.2 Event identity
 
@@ -228,7 +236,7 @@ With `fail`, the runner throws an exception containing the event ID, node and co
 ### 4.5 Delivery guarantees
 
 - **PostgreSQL sink:** at-least-once delivery into an idempotent write, so the stored result is correct after retries. Rows flush on every checkpoint.
-- **Kafka sink:** at-least-once. Consumers may see duplicates and can drop them by `streamops-event-id`.
+- **Kafka sink:** at-least-once. Consumers may see duplicates and can drop them by `streamops-event-id`. It cannot divert an event that is too large for the target topic, so such an event stops the pipeline until the topic's limit is raised.
 - **Order:** kept per key within a partition in normal processing. Replay breaks it, so the sink guards against it (section 5.3).
 
 ### 4.6 Lag
@@ -321,7 +329,7 @@ An incident resolves by itself after its conditions stay clear for 2 minutes. Un
 
 ## 6. Data model
 
-Full DDL: [0001_init.sql](../control-plane/internal/store/migrations/0001_init.sql). Main tables:
+Full DDL: the [migrations](../control-plane/internal/store/migrations). Main tables:
 
 | Table | Purpose |
 |---|---|
@@ -385,6 +393,8 @@ Base path `/api/v1`, JSON. [openapi.yaml](../spec/openapi.yaml) describes what i
 | `GET /pipelines/{id}` | Desired and observed state |
 | `POST /pipelines/{id}/versions` | Save a new version |
 | `POST /pipelines/validate` | Check a spec without saving |
+| `POST /pipelines/preview` | Run recent events through a spec without writing anything |
+| `GET /sinks/postgres/tables` | Tables, columns and keys that a sink can write to |
 | `POST /pipelines/{id}/deploy` | Body: `version_id`, `allow_state_loss` |
 | `POST /pipelines/{id}/stop`, `POST /pipelines/{id}/restart` | Lifecycle |
 | `GET /pipelines/{id}/job` | Job graph, checkpoints, backpressure, exceptions |
@@ -435,7 +445,7 @@ The selection is resolved to a fixed list of events when the draft is created. F
 | Overview | Is anything wrong, and where? | 1 |
 | Kafka | What is in this topic, and who is behind? | 1 |
 | Pipelines | What runs, and how do I change it? | 2 |
-| Flink | Is this job healthy, and where is it slow? | 2 |
+| Pipeline (one) | Is its Flink job healthy, and where is it slow? | 2 |
 | Replay | What failed, will the fix work, and did it land? | 3 |
 | Incidents | What broke first, and what is the evidence? | 4 |
 | Traces | Where did this event go? | 4 |
@@ -485,9 +495,7 @@ Checked on 27 December 2026. Every listed image has an arm64 build.
 
 ### 10.2 Docker Compose (default)
 
-Milestone 1 runs Kafka, PostgreSQL, the generator, the control plane and the console. Flink joins in milestone 2 and the profiles below in milestones 4 and 5.
-
-`docker compose up -d` starts everything. Setting `COMPOSE_PROFILES` starts less.
+`docker compose up -d` starts everything that is built. The profiles below arrive in milestones 4 and 5, and setting `COMPOSE_PROFILES` will then start less.
 
 | Profile | Services | Memory limit |
 |---|---|---|
@@ -501,6 +509,7 @@ Docker Desktop needs about 12 GB for the full stack and 8 GB without `batch`. Th
 - All published ports bind to `127.0.0.1`.
 - The API checks `Host` and `Origin`, so a web page open in the same browser cannot drive it.
 - Flink and Spark REST ports accept arbitrary jobs, so they stay on the internal network and are not published.
+- A one-time `sink-init` container creates the demo sink database with a random password. Only Flink and the control plane can read that password.
 - One TaskManager has 4 slots, shared by all pipelines. If it crashes, every pipeline restarts. Kubernetes mode gives each pipeline its own cluster.
 - Spark standalone does not support cluster mode for Python, so Spark jobs are written in Java and share the runner's build.
 
@@ -514,10 +523,10 @@ One Helm chart installs StreamOps on Kind. Kafka is managed by Strimzi, Flink by
 console/         Next.js app
 control-plane/   Go service and database migrations
 generator/       Go event generator
-jobs/            Gradle build: runner/ (Flink), batch/ (Spark)
-spec/            Pipeline JSON Schema, OpenAPI, CEL fixtures shared by Go and Java
+jobs/            Gradle build: runner/ (Flink), later batch/ (Spark)
+spec/            OpenAPI, and expression and schema fixtures shared by Go and Java
 compose.yaml     The whole stack
-deploy/          test/ (throwaway Kafka and PostgreSQL), later helm/
+deploy/          Sink database setup; test/ (integration stack, pipeline failure checks); later helm/
 site/            Marketing site
 e2e/             Core-loop tests against the real stack
 docs/
@@ -526,9 +535,10 @@ docs/
 **Testing**
 
 - Unit tests for the reconciler, fingerprints, outcomes and incident rules, using fake adapters.
-- Integration tests against real Kafka, PostgreSQL and Flink containers.
+- Integration tests against real Kafka and PostgreSQL containers.
+- [pipelines.py](../deploy/test/pipelines.py) kills the TaskManager, the JobManager and the control plane in a running stack, and then counts every order.
 - One end-to-end test runs the core loop from generator to verified replay. It must pass before a milestone closes.
-- Crash tests kill the control plane between each step of deploy and replay, then check that nothing was lost or run twice.
+- Crash tests stop the reconciler at random points of a deploy, against a simulated Flink, and check that exactly one job is left. Replay gets the same tests in milestone 3.
 
 ## 12. Implementation plan
 
@@ -542,7 +552,7 @@ Each milestone ends with something that can be demonstrated.
 
 **Done when:** from a clean clone, `docker compose up -d` works. A user starts 10,000 orders in the UI, watches the count rise, and opens a malformed one. Stopping Kafka shows it as down without breaking the page.
 
-### Milestone 2: Pipelines on Flink
+### Milestone 2: Pipelines on Flink (built)
 
 - Spec validation, CEL in Go and Java, shared fixtures.
 - Runner with validate, filter, map, PostgreSQL and Kafka sinks, and DLQ output.
@@ -590,8 +600,6 @@ These are assumptions, not verified facts. Each gets a short experiment at the s
 
 | Risk | Milestone | Fallback |
 |---|---|---|
-| Go and Java CEL disagree on numbers or missing fields | 2 | Run dry-runs in a small Java service that shares the runner's code |
-| JSON numbers lose precision as money | 2 | Require integer minor units, as in the example |
 | Spans from Flink operators slow processing | 4 | Lower sampling; keep failure spans |
 | Collector cannot read container logs on Docker Desktop | 4 | Docker's `fluentd` log driver to the Collector |
 | SeaweedFS has S3 gaps with Flink or Spark | 5 | Another S3 server; keep checkpoints on a volume |

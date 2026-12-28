@@ -22,10 +22,13 @@ import (
 	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/apperr"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/assistant"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/flink"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/generators"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/kafka"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/monitor"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/ops"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/reconcile"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/sinkdb"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/store"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/stream"
 )
@@ -43,6 +46,9 @@ type Server struct {
 	Worker       *ops.Worker
 	Hub          *stream.Hub
 	Assistant    *assistant.Service
+	Reconciler   *reconcile.Reconciler
+	Flink        *flink.Client
+	Sink         *sinkdb.Catalog
 	AllowedHosts []string
 }
 

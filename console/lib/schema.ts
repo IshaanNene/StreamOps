@@ -173,6 +173,187 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPipelines"];
+        put?: never;
+        /**
+         * Create a pipeline and its first version
+         * @description The new pipeline's ID is the operation's target_id. It can be read at once.
+         */
+        post: operations["createPipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check a spec without saving it */
+        post: operations["validatePipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run recent events through the validate, filter and map nodes
+         * @description Reads the newest messages of the source topic. Nothing is written and no job is started.
+         */
+        post: operations["previewPipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPipeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a new version
+         * @description Versions never change. Saving does not deploy.
+         */
+        post: operations["savePipelineVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a version, replacing the one that is running
+         * @description The running job stops with a savepoint and the new one resumes from it. A change that would lose the pipeline's position is a 409 with code state_loss until allow_state_loss is set.
+         */
+        post: operations["deployPipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop with a savepoint, so a later deploy resumes from here */
+        post: operations["stopPipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop and start the same version */
+        post: operations["restartPipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The running job as Flink reports it now */
+        get: operations["getPipelineJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sinks/postgres/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tables that a PostgreSQL sink can write to */
+        get: operations["listSinkTables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operations/{id}": {
         parameters: {
             query?: never;
@@ -233,17 +414,21 @@ export interface components {
         Problem: {
             title: string;
             status: number;
-            /** @description Stable. One of invalid_request, not_found, forbidden_origin, idempotency_conflict, conflict, busy, upstream_unavailable, internal. */
+            /** @description Stable. One of invalid_request, not_found, forbidden_origin, idempotency_conflict, conflict, state_loss, invalid_pipeline, busy, upstream_unavailable, internal. */
             code: string;
             detail?: string;
             /** @description Set when code is upstream_unavailable. */
             service?: string;
             /** @description The request field at fault. */
             field?: string;
+            /** @description The pipeline node at fault. */
+            node_id?: string;
+            /** @description Set when code is invalid_pipeline. */
+            issues?: components["schemas"]["PipelineIssue"][];
         };
         ServiceHealth: {
             /** @enum {string} */
-            name: "control-plane" | "postgres" | "kafka" | "generator";
+            name: "control-plane" | "postgres" | "kafka" | "flink" | "generator";
             /** @enum {string} */
             status: "up" | "down" | "unknown";
             /**
@@ -466,11 +651,227 @@ export interface components {
             /** Format: uuid */
             next_cursor?: string;
         };
+        PipelineNode: {
+            id: string;
+            /** @enum {string} */
+            kind: "source.kafka" | "validate" | "filter" | "map" | "sink.postgres" | "sink.kafka";
+            /**
+             * @description What to do with an event the node cannot process. Default dlq.
+             * @enum {string}
+             */
+            onError?: "dlq" | "fail";
+            /** @description source.kafka has topic and startFrom (earliest or latest); validate has schema; filter has expression; map has set, an object of field to expression; sink.postgres has table, columns and key; sink.kafka has topic. */
+            config: {
+                [key: string]: unknown;
+            };
+        };
+        PipelineSpec: {
+            /** @enum {string} */
+            apiVersion: "streamops/v1";
+            parallelism: number;
+            /** Format: int64 */
+            checkpointIntervalMs: number;
+            nodes: components["schemas"]["PipelineNode"][];
+            /** @description Pairs of node IDs, from and to. */
+            edges: string[][];
+        };
+        PipelineIssue: {
+            /** @enum {string} */
+            severity: "error" | "warning";
+            message: string;
+            /** @description Missing when it concerns the whole pipeline. */
+            node_id?: string;
+            /** @description The setting at fault, such as expression or set.total_cents. */
+            field?: string;
+        };
+        PipelineIssues: {
+            items: components["schemas"]["PipelineIssue"][];
+        };
+        NodePreview: {
+            node_id: string;
+            received: number;
+            passed: number;
+            failed: number;
+            /** @description Why the first failed event failed. */
+            error?: string;
+            /** @description topic:partition:offset of that event. */
+            error_origin?: string;
+            /** @description The newest event this node passed on, cut at 4 KB. */
+            sample?: string;
+        };
+        PipelinePreview: {
+            /** @description Messages read from the source topic. */
+            events: number;
+            nodes: components["schemas"]["NodePreview"][];
+        };
+        PipelineVersion: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            spec: components["schemas"]["PipelineSpec"];
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Deployment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            version_id: string;
+            version: number;
+            /** @enum {string} */
+            state: "pending" | "starting" | "running" | "failing" | "stopping" | "stopped" | "failed";
+            /**
+             * Format: date-time
+             * @description When this state began.
+             */
+            state_at: string;
+            flink_job_id: string;
+            /** @description Snapshot it resumed from. Missing when it resumed from committed Kafka offsets. */
+            restored_from?: string;
+            last_checkpoint?: string;
+            /** @description Savepoint taken when it stopped. */
+            final_snapshot?: string;
+            error?: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When every task was first running.
+             */
+            started_at?: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
+        Pipeline: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            /** @enum {string} */
+            desired_state: "running" | "stopped";
+            desired_version?: number;
+            latest_version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The current deployment, or the last one. Missing if it was never deployed. */
+            deployment?: components["schemas"]["Deployment"];
+            /**
+             * Format: date-time
+             * @description Set while Flink cannot be reached. The deployment's state is then the last one seen.
+             */
+            unknown_since?: string;
+        };
+        PipelineList: {
+            items: components["schemas"]["Pipeline"][];
+        };
+        PipelineDetail: {
+            pipeline: components["schemas"]["Pipeline"];
+            versions: components["schemas"]["PipelineVersion"][];
+            deployments: components["schemas"]["Deployment"][];
+        };
+        CreatePipelineRequest: {
+            name: string;
+            /** @description Used in topic and consumer group names. It cannot change later. */
+            slug: string;
+            spec: components["schemas"]["PipelineSpec"];
+            note?: string;
+        };
+        SaveVersionRequest: {
+            spec: components["schemas"]["PipelineSpec"];
+            note?: string;
+        };
+        DeployRequest: {
+            /** Format: uuid */
+            version_id: string;
+            allow_state_loss?: boolean;
+        };
+        /** @description Counts are since the job last started or restarted. */
+        JobNode: {
+            node_id: string;
+            status: string;
+            /** Format: int64 */
+            received?: number;
+            /** Format: int64 */
+            passed?: number;
+            /** Format: int64 */
+            failed?: number;
+            /** Format: double */
+            received_per_second?: number;
+            /**
+             * @description Shared by nodes that Flink runs in one thread.
+             * @enum {string}
+             */
+            backpressure?: "ok" | "low" | "high";
+        };
+        JobCheckpoint: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: int64 */
+            size_bytes: number;
+            savepoint: boolean;
+            path?: string;
+            failure?: string;
+        };
+        JobException: {
+            /** Format: date-time */
+            at: string;
+            message: string;
+        };
+        PipelineJob: {
+            job_id: string;
+            /** @description Flink's own name, such as RUNNING or RESTARTING. */
+            state: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            started_at?: string;
+            nodes: components["schemas"]["JobNode"][];
+            /** Format: int64 */
+            checkpoints_completed: number;
+            /** Format: int64 */
+            checkpoints_failed: number;
+            last_checkpoint?: components["schemas"]["JobCheckpoint"];
+            last_failed_checkpoint?: components["schemas"]["JobCheckpoint"];
+            /** @description Newest first. */
+            exceptions: components["schemas"]["JobException"][];
+            /**
+             * Format: int64
+             * @description Events the source has yet to read. Missing while the job restarts.
+             */
+            processing_lag?: number;
+            /**
+             * Format: int64
+             * @description Events after the last checkpoint. It rises and falls with the checkpoint interval.
+             */
+            committed_lag?: number;
+        };
+        SinkColumn: {
+            name: string;
+            type: string;
+            /** @description Not null and without a default. */
+            required: boolean;
+        };
+        SinkTable: {
+            name: string;
+            columns: components["schemas"]["SinkColumn"][];
+            /** @description Primary key and unique constraints. An upsert key must be one of them. */
+            keys: string[][];
+            /** @description Why a pipeline cannot write to it. */
+            problem?: string;
+        };
+        SinkTableList: {
+            items: components["schemas"]["SinkTable"][];
+        };
         Operation: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "topic.create" | "generator.start" | "generator.stop";
+            kind: "topic.create" | "generator.start" | "generator.stop" | "pipeline.create" | "pipeline.save" | "pipeline.deploy" | "pipeline.stop" | "pipeline.restart";
             target_type: string;
             target_id: string;
             /** @enum {string} */
@@ -815,6 +1216,244 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPipelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every pipeline, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPipeline: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePipelineRequest"];
+            };
+        };
+        responses: {
+            202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    validatePipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineSpec"];
+            };
+        };
+        responses: {
+            /** @description What was found. No errors means it can be deployed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineIssues"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewPipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineSpec"];
+            };
+        };
+        responses: {
+            /** @description What each node did. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelinePreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pipeline with its latest 50 versions and deployments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    savePipelineVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVersionRequest"];
+            };
+        };
+        responses: {
+            202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deployPipeline: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployRequest"];
+            };
+        };
+        responses: {
+            202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    stopPipeline: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    restartPipeline: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPipelineJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read from Flink and Kafka on each request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJob"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSinkTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tables in the sink database. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SinkTableList"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

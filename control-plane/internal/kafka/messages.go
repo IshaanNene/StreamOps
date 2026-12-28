@@ -133,6 +133,37 @@ func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList,
 	return out, nil
 }
 
+// Newest returns up to n of a topic's latest records, oldest first.
+func (c *Client) Newest(ctx context.Context, topic string, n int) ([]*kgo.Record, error) {
+	if _, err := c.describe(ctx, topic); err != nil {
+		return nil, err
+	}
+	starts, ends, err := c.bounds(ctx, topic)
+	if err != nil {
+		return nil, err
+	}
+	spans := map[int32]span{}
+	for p, end := range ends[topic] {
+		start, ok := starts.Lookup(topic, p)
+		if end.Err != nil || !ok || start.Err != nil {
+			return nil, classify(cmp.Or(end.Err, start.Err, errors.New("partition offsets are missing")))
+		}
+		if lo := max(start.Offset, end.Offset-int64(n)); lo < end.Offset {
+			spans[p] = span{lo, end.Offset}
+		}
+	}
+	var found []*kgo.Record
+	if len(spans) > 0 {
+		if err := c.read(ctx, topic, spans, func(r *kgo.Record) { found = append(found, r) }); err != nil {
+			return nil, err
+		}
+	}
+	slices.SortFunc(found, func(a, b *kgo.Record) int {
+		return cmp.Or(a.Timestamp.Compare(b.Timestamp), cmp.Compare(a.Partition, b.Partition), cmp.Compare(a.Offset, b.Offset))
+	})
+	return found[max(0, len(found)-n):], nil
+}
+
 // read calls fn for every record in the spans, using a short-lived client.
 func (c *Client) read(ctx context.Context, topic string, spans map[int32]span, fn func(*kgo.Record)) error {
 	from := map[int32]kgo.Offset{}
