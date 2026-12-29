@@ -61,6 +61,6 @@ make test-integration
 make test-pipelines
 ```
 
-`make test` needs no Docker: the Go tests talk to an in-process Kafka. `make test-integration` starts a real Kafka and PostgreSQL. `make test-pipelines` kills parts of the running stack while a pipeline works and while it replays failed events, then checks every order. It needs all four of the task slots, so stop your own pipelines first. CI runs the first on Linux, macOS and Windows, each on Intel and ARM, and the Go tests also as a 32-bit build on one CPU. The Java tests and the other two commands run on Linux only.
+`make test` needs no Docker: the Go tests talk to an in-process Kafka. `make test-integration` starts a real Kafka and PostgreSQL. `make test-pipelines` kills parts of the running stack while a pipeline works and while it replays failed events, then checks every order. It needs all four of the task slots, so stop your own pipelines first. CI runs the first on Linux, macOS and Windows, each on Intel and ARM, and the Go tests also as a 32-bit build on one CPU. macOS on ARM runs once a day on `main` instead of on every pull request, because GitHub is often short of those machines. The Java tests and the other two commands run on Linux only.
 
 After editing `spec/openapi.yaml`, run `make generate`. `make site` serves the marketing site at <http://localhost:3001>.
