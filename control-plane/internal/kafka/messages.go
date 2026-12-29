@@ -33,8 +33,8 @@ type MessageQuery struct {
 	MaxValueBytes int
 }
 
-// span is the half-open offset range [lo, hi) of one partition.
-type span struct{ lo, hi int64 }
+// Span is the half-open offset range [Lo, Hi) of one partition.
+type Span struct{ Lo, Hi int64 }
 
 // Messages reads newest first by default, or forwards from an offset or time.
 func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList, error) {
@@ -45,7 +45,7 @@ func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList,
 	if err != nil {
 		return api.MessageList{}, err
 	}
-	left := map[int32]span{}
+	left := map[int32]Span{}
 	for p, end := range ends[q.Topic] {
 		start, ok := starts.Lookup(q.Topic, p)
 		if q.Partition != nil && *q.Partition != p {
@@ -54,7 +54,7 @@ func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList,
 		if end.Err != nil || !ok || start.Err != nil {
 			return api.MessageList{}, classify(cmp.Or(end.Err, start.Err, errors.New("partition offsets are missing")))
 		}
-		left[p] = span{start.Offset, end.Offset}
+		left[p] = Span{start.Offset, end.Offset}
 	}
 	if q.Partition != nil && len(left) == 0 {
 		return api.MessageList{}, apperr.NotFound("Partition")
@@ -63,7 +63,7 @@ func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList,
 	forwards := q.Offset != nil || q.Timestamp != nil
 	if q.Offset != nil {
 		s := left[*q.Partition]
-		left[*q.Partition] = span{min(max(s.lo, *q.Offset), s.hi), s.hi}
+		left[*q.Partition] = Span{min(max(s.Lo, *q.Offset), s.Hi), s.Hi}
 	}
 	if q.Timestamp != nil {
 		after, err := c.admin.ListOffsetsAfterMilli(ctx, q.Timestamp.UnixMilli(), q.Topic)
@@ -75,7 +75,7 @@ func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList,
 			if !ok || o.Err != nil {
 				return api.MessageList{}, classify(cmp.Or(o.Err, errors.New("partition offsets are missing")))
 			}
-			left[p] = span{min(max(s.lo, o.Offset), s.hi), s.hi}
+			left[p] = Span{min(max(s.Lo, o.Offset), s.Hi), s.Hi}
 		}
 	}
 
@@ -87,27 +87,28 @@ func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList,
 	var found []*kgo.Record
 	scanned := 0
 	for {
-		chunk := map[int32]span{}
+		chunk := map[int32]Span{}
 		for p, s := range left {
-			if s.lo >= s.hi {
+			if s.Lo >= s.Hi {
 				continue
 			}
 			if forwards {
-				mid := min(s.lo+perPartition, s.hi)
-				chunk[p], left[p] = span{s.lo, mid}, span{mid, s.hi}
+				mid := min(s.Lo+perPartition, s.Hi)
+				chunk[p], left[p] = Span{s.Lo, mid}, Span{mid, s.Hi}
 			} else {
-				mid := max(s.hi-perPartition, s.lo)
-				chunk[p], left[p] = span{mid, s.hi}, span{s.lo, mid}
+				mid := max(s.Hi-perPartition, s.Lo)
+				chunk[p], left[p] = Span{mid, s.Hi}, Span{s.Lo, mid}
 			}
 		}
 		if len(chunk) == 0 {
 			break
 		}
-		if err := c.read(ctx, q.Topic, chunk, func(r *kgo.Record) {
+		if err := c.Read(ctx, q.Topic, chunk, func(r *kgo.Record) error {
 			scanned++
 			if len(needle) == 0 || contains(r, needle) {
 				found = append(found, r)
 			}
+			return nil
 		}); err != nil {
 			return api.MessageList{}, err
 		}
@@ -125,7 +126,7 @@ func (c *Client) Messages(ctx context.Context, q MessageQuery) (api.MessageList,
 	})
 	out := api.MessageList{Items: []api.Message{}, Scanned: scanned, Exhausted: len(found) <= q.Limit}
 	for _, s := range left {
-		out.Exhausted = out.Exhausted && s.lo >= s.hi
+		out.Exhausted = out.Exhausted && s.Lo >= s.Hi
 	}
 	for _, r := range found[:min(len(found), q.Limit)] {
 		out.Items = append(out.Items, message(r, q.MaxValueBytes))
@@ -142,19 +143,19 @@ func (c *Client) Newest(ctx context.Context, topic string, n int) ([]*kgo.Record
 	if err != nil {
 		return nil, err
 	}
-	spans := map[int32]span{}
+	spans := map[int32]Span{}
 	for p, end := range ends[topic] {
 		start, ok := starts.Lookup(topic, p)
 		if end.Err != nil || !ok || start.Err != nil {
 			return nil, classify(cmp.Or(end.Err, start.Err, errors.New("partition offsets are missing")))
 		}
 		if lo := max(start.Offset, end.Offset-int64(n)); lo < end.Offset {
-			spans[p] = span{lo, end.Offset}
+			spans[p] = Span{lo, end.Offset}
 		}
 	}
 	var found []*kgo.Record
 	if len(spans) > 0 {
-		if err := c.read(ctx, topic, spans, func(r *kgo.Record) { found = append(found, r) }); err != nil {
+		if err := c.Read(ctx, topic, spans, func(r *kgo.Record) error { found = append(found, r); return nil }); err != nil {
 			return nil, err
 		}
 	}
@@ -164,13 +165,20 @@ func (c *Client) Newest(ctx context.Context, topic string, n int) ([]*kgo.Record
 	return found[max(0, len(found)-n):], nil
 }
 
-// read calls fn for every record in the spans, using a short-lived client.
-func (c *Client) read(ctx context.Context, topic string, spans map[int32]span, fn func(*kgo.Record)) error {
+// Read calls fn for every record in the spans, using a short-lived client. It
+// stops at the first error that fn returns.
+func (c *Client) Read(ctx context.Context, topic string, spans map[int32]Span, fn func(*kgo.Record) error) error {
 	from := map[int32]kgo.Offset{}
 	pending := map[int32]int64{}
 	for p, s := range spans {
-		from[p] = kgo.NewOffset().At(s.lo)
-		pending[p] = s.hi
+		if s.Lo >= s.Hi {
+			continue
+		}
+		from[p] = kgo.NewOffset().At(s.Lo)
+		pending[p] = s.Hi
+	}
+	if len(from) == 0 {
+		return nil
 	}
 	cl, err := kgo.NewClient(append(c.options(),
 		kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{topic: from}),
@@ -199,18 +207,22 @@ func (c *Client) read(ctx context.Context, topic string, spans map[int32]span, f
 				return classify(e.Err)
 			}
 		}
+		var failed error
 		fetches.EachRecord(func(r *kgo.Record) {
 			hi, ok := pending[r.Partition]
-			if !ok {
+			if !ok || failed != nil {
 				return
 			}
 			if r.Offset < hi && !r.Attrs.IsControl() {
-				fn(r)
+				failed = fn(r)
 			}
 			if r.Offset >= hi-1 {
 				delete(pending, r.Partition)
 			}
 		})
+		if failed != nil {
+			return failed
+		}
 		if stalled && fetches.NumRecords() == 0 {
 			// Silence also looks like this when the broker has just gone away.
 			if err := cl.Ping(ctx); err != nil {
@@ -233,9 +245,9 @@ func contains(r *kgo.Record, needle []byte) bool {
 
 func message(r *kgo.Record, maxValue int) api.Message {
 	m := api.Message{Partition: r.Partition, Offset: r.Offset, Timestamp: r.Timestamp.UTC(),
-		Key: encode(r.Key, headerBytes), Value: encode(r.Value, maxValue), Headers: []api.Header{}}
+		Key: Encode(r.Key, headerBytes), Value: Encode(r.Value, maxValue), Headers: []api.Header{}}
 	for _, h := range r.Headers {
-		v := encode(h.Value, headerBytes)
+		v := Encode(h.Value, headerBytes)
 		if v == nil {
 			v = &api.Bytes{Encoding: api.Utf8}
 		}
@@ -244,8 +256,9 @@ func message(r *kgo.Record, maxValue int) api.Message {
 	return m
 }
 
-// encode returns nil for nil, which Kafka distinguishes from empty.
-func encode(b []byte, limit int) *api.Bytes {
+// Encode makes bytes readable in JSON. It returns nil for nil, which Kafka
+// distinguishes from empty.
+func Encode(b []byte, limit int) *api.Bytes {
 	if b == nil {
 		return nil
 	}

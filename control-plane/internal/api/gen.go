@@ -106,6 +106,108 @@ func (e DeploymentState) Valid() bool {
 	}
 }
 
+// Defines values for Disposition.
+const (
+	Blocking   Disposition = "blocking"
+	DeadLetter Disposition = "dead_letter"
+)
+
+// Valid indicates whether the value is a known member of the Disposition enum.
+func (e Disposition) Valid() bool {
+	switch e {
+	case Blocking:
+		return true
+	case DeadLetter:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FailureStatus.
+const (
+	FailureStatusDiscarded FailureStatus = "discarded"
+	FailureStatusOpen      FailureStatus = "open"
+	FailureStatusReplaying FailureStatus = "replaying"
+	FailureStatusResolved  FailureStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the FailureStatus enum.
+func (e FailureStatus) Valid() bool {
+	switch e {
+	case FailureStatusDiscarded:
+		return true
+	case FailureStatusOpen:
+		return true
+	case FailureStatusReplaying:
+		return true
+	case FailureStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FailureDetailPayloadState.
+const (
+	Available FailureDetailPayloadState = "available"
+	Expired   FailureDetailPayloadState = "expired"
+	Null      FailureDetailPayloadState = "null"
+)
+
+// Valid indicates whether the value is a known member of the FailureDetailPayloadState enum.
+func (e FailureDetailPayloadState) Valid() bool {
+	switch e {
+	case Available:
+		return true
+	case Expired:
+		return true
+	case Null:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FailureFilter.
+const (
+	FailureFilterDiscarded FailureFilter = "discarded"
+	FailureFilterOpen      FailureFilter = "open"
+	FailureFilterResolved  FailureFilter = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the FailureFilter enum.
+func (e FailureFilter) Valid() bool {
+	switch e {
+	case FailureFilterDiscarded:
+		return true
+	case FailureFilterOpen:
+		return true
+	case FailureFilterResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FailureSelectionStatus.
+const (
+	FailureSelectionStatusOpen     FailureSelectionStatus = "open"
+	FailureSelectionStatusResolved FailureSelectionStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the FailureSelectionStatus enum.
+func (e FailureSelectionStatus) Valid() bool {
+	switch e {
+	case FailureSelectionStatusOpen:
+		return true
+	case FailureSelectionStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GeneratorRunState.
 const (
 	GeneratorRunStateCompleted GeneratorRunState = "completed"
@@ -156,6 +258,7 @@ func (e JobNodeBackpressure) Valid() bool {
 
 // Defines values for OperationKind.
 const (
+	FailureDiscard  OperationKind = "failure.discard"
 	GeneratorStart  OperationKind = "generator.start"
 	GeneratorStop   OperationKind = "generator.stop"
 	PipelineCreate  OperationKind = "pipeline.create"
@@ -163,12 +266,16 @@ const (
 	PipelineRestart OperationKind = "pipeline.restart"
 	PipelineSave    OperationKind = "pipeline.save"
 	PipelineStop    OperationKind = "pipeline.stop"
+	ReplayCancel    OperationKind = "replay.cancel"
+	ReplayStart     OperationKind = "replay.start"
 	TopicCreate     OperationKind = "topic.create"
 )
 
 // Valid indicates whether the value is a known member of the OperationKind enum.
 func (e OperationKind) Valid() bool {
 	switch e {
+	case FailureDiscard:
+		return true
 	case GeneratorStart:
 		return true
 	case GeneratorStop:
@@ -182,6 +289,10 @@ func (e OperationKind) Valid() bool {
 	case PipelineSave:
 		return true
 	case PipelineStop:
+		return true
+	case ReplayCancel:
+		return true
+	case ReplayStart:
 		return true
 	case TopicCreate:
 		return true
@@ -316,6 +427,75 @@ func (e PipelineSpecApiVersion) Valid() bool {
 	}
 }
 
+// Defines values for ReplayState.
+const (
+	ReplayStateCancelled ReplayState = "cancelled"
+	ReplayStateCompleted ReplayState = "completed"
+	ReplayStateDraft     ReplayState = "draft"
+	ReplayStateFailed    ReplayState = "failed"
+	ReplayStateProducing ReplayState = "producing"
+	ReplayStateVerifying ReplayState = "verifying"
+)
+
+// Valid indicates whether the value is a known member of the ReplayState enum.
+func (e ReplayState) Valid() bool {
+	switch e {
+	case ReplayStateCancelled:
+		return true
+	case ReplayStateCompleted:
+		return true
+	case ReplayStateDraft:
+		return true
+	case ReplayStateFailed:
+		return true
+	case ReplayStateProducing:
+		return true
+	case ReplayStateVerifying:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReplayItemState.
+const (
+	ReplayItemStateApplied     ReplayItemState = "applied"
+	ReplayItemStateCancelled   ReplayItemState = "cancelled"
+	ReplayItemStateFailedAgain ReplayItemState = "failed_again"
+	ReplayItemStateFailedLater ReplayItemState = "failed_later"
+	ReplayItemStateFiltered    ReplayItemState = "filtered"
+	ReplayItemStateProduced    ReplayItemState = "produced"
+	ReplayItemStateQueued      ReplayItemState = "queued"
+	ReplayItemStateSuperseded  ReplayItemState = "superseded"
+	ReplayItemStateUnconfirmed ReplayItemState = "unconfirmed"
+)
+
+// Valid indicates whether the value is a known member of the ReplayItemState enum.
+func (e ReplayItemState) Valid() bool {
+	switch e {
+	case ReplayItemStateApplied:
+		return true
+	case ReplayItemStateCancelled:
+		return true
+	case ReplayItemStateFailedAgain:
+		return true
+	case ReplayItemStateFailedLater:
+		return true
+	case ReplayItemStateFiltered:
+		return true
+	case ReplayItemStateProduced:
+		return true
+	case ReplayItemStateQueued:
+		return true
+	case ReplayItemStateSuperseded:
+		return true
+	case ReplayItemStateUnconfirmed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ServiceHealthName.
 const (
 	ControlPlane ServiceHealthName = "control-plane"
@@ -444,6 +624,16 @@ type CreatePipelineRequest struct {
 	Spec PipelineSpec `json:"spec"`
 }
 
+// CreateReplayRequest defines model for CreateReplayRequest.
+type CreateReplayRequest struct {
+	PipelineId    openapi_types.UUID `json:"pipeline_id"`
+	RatePerSecond *int               `json:"rate_per_second,omitempty"`
+
+	// Selection Every condition given must match. An empty selection means every open failure.
+	Selection       FailureSelection   `json:"selection"`
+	TargetVersionId openapi_types.UUID `json:"target_version_id"`
+}
+
 // CreateTopicRequest defines model for CreateTopicRequest.
 type CreateTopicRequest struct {
 	Name        string `json:"name"`
@@ -484,6 +674,112 @@ type Deployment struct {
 
 // DeploymentState defines model for Deployment.State.
 type DeploymentState string
+
+// DiscardRequest defines model for DiscardRequest.
+type DiscardRequest struct {
+	PipelineId openapi_types.UUID `json:"pipeline_id"`
+	Reason     string             `json:"reason"`
+
+	// Selection Every condition given must match. An empty selection means every open failure.
+	Selection FailureSelection `json:"selection"`
+}
+
+// Disposition dead_letter: set aside while the pipeline went on. Deploy a fix, then replay. blocking: the pipeline is stopped on it. Deploy a fix and Flink reads it again.
+type Disposition string
+
+// Failure defines model for Failure.
+type Failure struct {
+	DiscardReason *string `json:"discard_reason,omitempty"`
+
+	// Disposition dead_letter: set aside while the pipeline went on. Deploy a fix, then replay. blocking: the pipeline is stopped on it. Deploy a fix and Flink reads it again.
+	Disposition   Disposition        `json:"disposition"`
+	ErrorClass    string             `json:"error_class"`
+	ErrorMessage  string             `json:"error_message"`
+	EventId       string             `json:"event_id"`
+	FailureCount  int                `json:"failure_count"`
+	Fingerprint   string             `json:"fingerprint"`
+	FirstFailedAt time.Time          `json:"first_failed_at"`
+	FirstVersion  int                `json:"first_version"`
+	Id            openapi_types.UUID `json:"id"`
+	LastFailedAt  time.Time          `json:"last_failed_at"`
+	LastVersion   int                `json:"last_version"`
+	NodeId        string             `json:"node_id"`
+	PipelineId    openapi_types.UUID `json:"pipeline_id"`
+
+	// ResolvedAt When it was fixed or discarded.
+	ResolvedAt      *time.Time    `json:"resolved_at,omitempty"`
+	SourceOffset    int64         `json:"source_offset"`
+	SourcePartition int32         `json:"source_partition"`
+	SourceTopic     string        `json:"source_topic"`
+	SourceTs        time.Time     `json:"source_ts"`
+	Status          FailureStatus `json:"status"`
+	TraceId         *string       `json:"trace_id,omitempty"`
+}
+
+// FailureStatus defines model for Failure.Status.
+type FailureStatus string
+
+// FailureDetail defines model for FailureDetail.
+type FailureDetail struct {
+	// Attempts Newest first.
+	Attempts []ReplayAttempt `json:"attempts"`
+	Failure  Failure         `json:"failure"`
+	Headers  []Header        `json:"headers"`
+	Key      *Bytes          `json:"key,omitempty"`
+	Payload  *Bytes          `json:"payload,omitempty"`
+
+	// PayloadState Expired means that it was too large to keep and Kafka has deleted it since.
+	PayloadState FailureDetailPayloadState `json:"payload_state"`
+}
+
+// FailureDetailPayloadState Expired means that it was too large to keep and Kafka has deleted it since.
+type FailureDetailPayloadState string
+
+// FailureFilter Open includes events that are being replayed.
+type FailureFilter string
+
+// FailureGroup defines model for FailureGroup.
+type FailureGroup struct {
+	Count int64 `json:"count"`
+
+	// Disposition dead_letter: set aside while the pipeline went on. Deploy a fix, then replay. blocking: the pipeline is stopped on it. Deploy a fix and Flink reads it again.
+	Disposition Disposition `json:"disposition"`
+	ErrorClass  string      `json:"error_class"`
+
+	// ErrorMessage From the event that failed last.
+	ErrorMessage  string    `json:"error_message"`
+	Fingerprint   string    `json:"fingerprint"`
+	FirstFailedAt time.Time `json:"first_failed_at"`
+	LastFailedAt  time.Time `json:"last_failed_at"`
+	LastVersion   int       `json:"last_version"`
+	NodeId        string    `json:"node_id"`
+	Replaying     int64     `json:"replaying"`
+}
+
+// FailureGroupList defines model for FailureGroupList.
+type FailureGroupList struct {
+	Items []FailureGroup `json:"items"`
+}
+
+// FailureList defines model for FailureList.
+type FailureList struct {
+	Items      []Failure `json:"items"`
+	NextCursor *string   `json:"next_cursor,omitempty"`
+}
+
+// FailureSelection Every condition given must match. An empty selection means every open failure.
+type FailureSelection struct {
+	FailedAfter  *time.Time            `json:"failed_after,omitempty"`
+	FailedBefore *time.Time            `json:"failed_before,omitempty"`
+	Fingerprints *[]string             `json:"fingerprints,omitempty"`
+	Ids          *[]openapi_types.UUID `json:"ids,omitempty"`
+
+	// Status Resolved sends events again that an earlier replay already fixed.
+	Status *FailureSelectionStatus `json:"status,omitempty"`
+}
+
+// FailureSelectionStatus Resolved sends events again that an earlier replay already fixed.
+type FailureSelectionStatus string
 
 // GeneratorConfig defines model for GeneratorConfig.
 type GeneratorConfig struct {
@@ -704,7 +1000,10 @@ type Pipeline struct {
 	Id             openapi_types.UUID   `json:"id"`
 	LatestVersion  int                  `json:"latest_version"`
 	Name           string               `json:"name"`
-	Slug           string               `json:"slug"`
+
+	// OpenFailures Failed events that are neither fixed nor discarded.
+	OpenFailures int64  `json:"open_failures"`
+	Slug         string `json:"slug"`
 
 	// UnknownSince Set while Flink cannot be reached. The deployment's state is then the last one seen.
 	UnknownSince *time.Time `json:"unknown_since,omitempty"`
@@ -815,6 +1114,16 @@ type PipelineVersion struct {
 	Version   int                `json:"version"`
 }
 
+// PreflightFailure defines model for PreflightFailure.
+type PreflightFailure struct {
+	Count int `json:"count"`
+
+	// FailureId One of them.
+	FailureId openapi_types.UUID `json:"failure_id"`
+	Message   string             `json:"message"`
+	NodeId    string             `json:"node_id"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Stable. One of invalid_request, not_found, forbidden_origin, idempotency_conflict, conflict, state_loss, invalid_pipeline, busy, upstream_unavailable, internal.
@@ -834,6 +1143,117 @@ type Problem struct {
 	Service *string `json:"service,omitempty"`
 	Status  int     `json:"status"`
 	Title   string  `json:"title"`
+}
+
+// Replay defines model for Replay.
+type Replay struct {
+	CancelledAt   *time.Time         `json:"cancelled_at,omitempty"`
+	Counts        ReplayCounts       `json:"counts"`
+	CreatedAt     time.Time          `json:"created_at"`
+	EndedAt       *time.Time         `json:"ended_at,omitempty"`
+	Id            openapi_types.UUID `json:"id"`
+	PipelineId    openapi_types.UUID `json:"pipeline_id"`
+	PipelineName  string             `json:"pipeline_name"`
+	Preflight     ReplayPreflight    `json:"preflight"`
+	RatePerSecond int                `json:"rate_per_second"`
+
+	// Selection Every condition given must match. An empty selection means every open failure.
+	Selection       FailureSelection   `json:"selection"`
+	StartedAt       *time.Time         `json:"started_at,omitempty"`
+	State           ReplayState        `json:"state"`
+	TargetVersion   int                `json:"target_version"`
+	TargetVersionId openapi_types.UUID `json:"target_version_id"`
+
+	// WaitingFor Why it is not moving.
+	WaitingFor *string `json:"waiting_for,omitempty"`
+}
+
+// ReplayState defines model for Replay.State.
+type ReplayState string
+
+// ReplayAttempt defines model for ReplayAttempt.
+type ReplayAttempt struct {
+	At       time.Time          `json:"at"`
+	Error    *string            `json:"error,omitempty"`
+	ReplayId openapi_types.UUID `json:"replay_id"`
+
+	// State applied: written to the sink. superseded: the sink already held this event or a newer one for the same key. filtered: dropped by a filter, as the dry run said. failed_again: did not get past the step it failed at. failed_later: got past it and failed at a later step, which opened a new failure. unconfirmed: no evidence before the timeout.
+	State   ReplayItemState `json:"state"`
+	Version int             `json:"version"`
+}
+
+// ReplayCounts defines model for ReplayCounts.
+type ReplayCounts struct {
+	Applied     int `json:"applied"`
+	Cancelled   int `json:"cancelled"`
+	FailedAgain int `json:"failed_again"`
+	FailedLater int `json:"failed_later"`
+	Filtered    int `json:"filtered"`
+
+	// Produced Sent, with no outcome yet.
+	Produced    int `json:"produced"`
+	Queued      int `json:"queued"`
+	Superseded  int `json:"superseded"`
+	Unconfirmed int `json:"unconfirmed"`
+}
+
+// ReplayItem defines model for ReplayItem.
+type ReplayItem struct {
+	Error     *string            `json:"error,omitempty"`
+	EventId   string             `json:"event_id"`
+	FailureId openapi_types.UUID `json:"failure_id"`
+	NodeId    string             `json:"node_id"`
+
+	// ReplayOffset Its place in the replay topic.
+	ReplayOffset    *int64 `json:"replay_offset,omitempty"`
+	SourceOffset    int64  `json:"source_offset"`
+	SourcePartition int32  `json:"source_partition"`
+	SourceTopic     string `json:"source_topic"`
+
+	// State applied: written to the sink. superseded: the sink already held this event or a newer one for the same key. filtered: dropped by a filter, as the dry run said. failed_again: did not get past the step it failed at. failed_later: got past it and failed at a later step, which opened a new failure. unconfirmed: no evidence before the timeout.
+	State     ReplayItemState `json:"state"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
+// ReplayItemList defines model for ReplayItemList.
+type ReplayItemList struct {
+	Items      []ReplayItem `json:"items"`
+	NextCursor *string      `json:"next_cursor,omitempty"`
+}
+
+// ReplayItemState applied: written to the sink. superseded: the sink already held this event or a newer one for the same key. filtered: dropped by a filter, as the dry run said. failed_again: did not get past the step it failed at. failed_later: got past it and failed at a later step, which opened a new failure. unconfirmed: no evidence before the timeout.
+type ReplayItemState string
+
+// ReplayList defines model for ReplayList.
+type ReplayList struct {
+	Items      []Replay `json:"items"`
+	NextCursor *string  `json:"next_cursor,omitempty"`
+}
+
+// ReplayPreflight defines model for ReplayPreflight.
+type ReplayPreflight struct {
+	// Failures Why events would fail, most frequent first.
+	Failures []PreflightFailure `json:"failures"`
+
+	// LeftOut Matching events beyond the most that one replay can hold.
+	LeftOut int `json:"left_out"`
+
+	// NotChecked Sinks. Whether they accept an event is only known after sending it.
+	NotChecked []string `json:"not_checked"`
+
+	// PayloadExpired Too large to keep, and Kafka has deleted them since. They are not sent.
+	PayloadExpired int `json:"payload_expired"`
+
+	// SameVersionAsFailure Some events last failed in this same version.
+	SameVersionAsFailure bool `json:"same_version_as_failure"`
+	Selected             int  `json:"selected"`
+
+	// WouldFail They are not sent.
+	WouldFail int `json:"would_fail"`
+
+	// WouldFilter A filter would drop them. That also resolves the failure.
+	WouldFilter int `json:"would_filter"`
+	WouldPass   int `json:"would_pass"`
 }
 
 // SaveVersionRequest defines model for SaveVersionRequest.
@@ -956,6 +1376,12 @@ type TopicName = string
 // Accepted defines model for Accepted.
 type Accepted = Operation
 
+// DiscardFailuresParams defines parameters for DiscardFailures.
+type DiscardFailuresParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListGeneratorsParams defines parameters for ListGenerators.
 type ListGeneratorsParams struct {
 	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1009,6 +1435,25 @@ type DeployPipelineParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListFailureGroupsParams defines parameters for ListFailureGroups.
+type ListFailureGroupsParams struct {
+	Status *FailureFilter `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListFailuresParams defines parameters for ListFailures.
+type ListFailuresParams struct {
+	Status      *FailureFilter `form:"status,omitempty" json:"status,omitempty"`
+	Fingerprint *string        `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
+	Cursor      *string        `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit       *int           `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListReplaysParams defines parameters for ListReplays.
+type ListReplaysParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // RestartPipelineParams defines parameters for RestartPipeline.
 type RestartPipelineParams struct {
 	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
@@ -1027,8 +1472,30 @@ type SavePipelineVersionParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// CancelReplayParams defines parameters for CancelReplay.
+type CancelReplayParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListReplayItemsParams defines parameters for ListReplayItems.
+type ListReplayItemsParams struct {
+	State  *ReplayItemState `form:"state,omitempty" json:"state,omitempty"`
+	Cursor *string          `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int             `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// StartReplayParams defines parameters for StartReplay.
+type StartReplayParams struct {
+	// IdempotencyKey Same key and body returns the first operation. Same key, different body is a 409.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // AssistantChatJSONRequestBody defines body for AssistantChat for application/json ContentType.
 type AssistantChatJSONRequestBody = ChatRequest
+
+// DiscardFailuresJSONRequestBody defines body for DiscardFailures for application/json ContentType.
+type DiscardFailuresJSONRequestBody = DiscardRequest
 
 // StartGeneratorJSONRequestBody defines body for StartGenerator for application/json ContentType.
 type StartGeneratorJSONRequestBody = StartGeneratorRequest
@@ -1051,6 +1518,9 @@ type DeployPipelineJSONRequestBody = DeployRequest
 // SavePipelineVersionJSONRequestBody defines body for SavePipelineVersion for application/json ContentType.
 type SavePipelineVersionJSONRequestBody = SaveVersionRequest
 
+// CreateReplayJSONRequestBody defines body for CreateReplay for application/json ContentType.
+type CreateReplayJSONRequestBody = CreateReplayRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetAssistant Which model answers questions, and whether it is ready
@@ -1062,6 +1532,12 @@ type ServerInterface interface {
 	// StreamEvents Server-sent events
 	// (GET /events/stream)
 	StreamEvents(w http.ResponseWriter, r *http.Request)
+	// DiscardFailures Give up on failed events, with a reason
+	// (POST /failures/discard)
+	DiscardFailures(w http.ResponseWriter, r *http.Request, params DiscardFailuresParams)
+
+	// (GET /failures/{id})
+	GetFailure(w http.ResponseWriter, r *http.Request, id Id)
 
 	// (GET /generators)
 	ListGenerators(w http.ResponseWriter, r *http.Request, params ListGeneratorsParams)
@@ -1116,9 +1592,18 @@ type ServerInterface interface {
 	// DeployPipeline Run a version, replacing the one that is running
 	// (POST /pipelines/{id}/deploy)
 	DeployPipeline(w http.ResponseWriter, r *http.Request, id Id, params DeployPipelineParams)
+	// ListFailureGroups Failed events, grouped by step and kind of error
+	// (GET /pipelines/{id}/failure-groups)
+	ListFailureGroups(w http.ResponseWriter, r *http.Request, id Id, params ListFailureGroupsParams)
+
+	// (GET /pipelines/{id}/failures)
+	ListFailures(w http.ResponseWriter, r *http.Request, id Id, params ListFailuresParams)
 	// GetPipelineJob The running job as Flink reports it now
 	// (GET /pipelines/{id}/job)
 	GetPipelineJob(w http.ResponseWriter, r *http.Request, id Id)
+
+	// (GET /pipelines/{id}/replays)
+	ListReplays(w http.ResponseWriter, r *http.Request, id Id, params ListReplaysParams)
 	// RestartPipeline Stop and start the same version
 	// (POST /pipelines/{id}/restart)
 	RestartPipeline(w http.ResponseWriter, r *http.Request, id Id, params RestartPipelineParams)
@@ -1128,6 +1613,21 @@ type ServerInterface interface {
 	// SavePipelineVersion Save a new version
 	// (POST /pipelines/{id}/versions)
 	SavePipelineVersion(w http.ResponseWriter, r *http.Request, id Id, params SavePipelineVersionParams)
+	// CreateReplay Choose failed events and try them against a version
+	// (POST /replays)
+	CreateReplay(w http.ResponseWriter, r *http.Request)
+
+	// (GET /replays/{id})
+	GetReplay(w http.ResponseWriter, r *http.Request, id Id)
+
+	// (POST /replays/{id}/cancel)
+	CancelReplay(w http.ResponseWriter, r *http.Request, id Id, params CancelReplayParams)
+
+	// (GET /replays/{id}/items)
+	ListReplayItems(w http.ResponseWriter, r *http.Request, id Id, params ListReplayItemsParams)
+
+	// (POST /replays/{id}/start)
+	StartReplay(w http.ResponseWriter, r *http.Request, id Id, params StartReplayParams)
 	// ListSinkTables Tables that a PostgreSQL sink can write to
 	// (GET /sinks/postgres/tables)
 	ListSinkTables(w http.ResponseWriter, r *http.Request)
@@ -1175,6 +1675,77 @@ func (siw *ServerInterfaceWrapper) StreamEvents(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StreamEvents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DiscardFailures operation middleware
+func (siw *ServerInterfaceWrapper) DiscardFailures(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DiscardFailuresParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DiscardFailures(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFailure operation middleware
+func (siw *ServerInterfaceWrapper) GetFailure(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFailure(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1813,6 +2384,129 @@ func (siw *ServerInterfaceWrapper) DeployPipeline(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListFailureGroups operation middleware
+func (siw *ServerInterfaceWrapper) ListFailureGroups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFailureGroupsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFailureGroups(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFailures operation middleware
+func (siw *ServerInterfaceWrapper) ListFailures(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFailuresParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fingerprint" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fingerprint", r.URL.Query(), &params.Fingerprint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fingerprint"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fingerprint", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFailures(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPipelineJob operation middleware
 func (siw *ServerInterfaceWrapper) GetPipelineJob(w http.ResponseWriter, r *http.Request) {
 
@@ -1830,6 +2524,61 @@ func (siw *ServerInterfaceWrapper) GetPipelineJob(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPipelineJob(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListReplays operation middleware
+func (siw *ServerInterfaceWrapper) ListReplays(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReplaysParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReplays(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2001,6 +2750,222 @@ func (siw *ServerInterfaceWrapper) SavePipelineVersion(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// CreateReplay operation middleware
+func (siw *ServerInterfaceWrapper) CreateReplay(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateReplay(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReplay operation middleware
+func (siw *ServerInterfaceWrapper) GetReplay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReplay(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelReplay operation middleware
+func (siw *ServerInterfaceWrapper) CancelReplay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CancelReplayParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelReplay(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListReplayItems operation middleware
+func (siw *ServerInterfaceWrapper) ListReplayItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReplayItemsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReplayItems(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartReplay operation middleware
+func (siw *ServerInterfaceWrapper) StartReplay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartReplayParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartReplay(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSinkTables operation middleware
 func (siw *ServerInterfaceWrapper) ListSinkTables(w http.ResponseWriter, r *http.Request) {
 
@@ -2157,6 +3122,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/{id}/stop", wrapper.StopPipeline)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/pipelines/{id}/restart", wrapper.RestartPipeline)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pipelines/{id}/job", wrapper.GetPipelineJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pipelines/{id}/failure-groups", wrapper.ListFailureGroups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pipelines/{id}/failures", wrapper.ListFailures)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pipelines/{id}/replays", wrapper.ListReplays)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/failures/{id}", wrapper.GetFailure)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/failures/discard", wrapper.DiscardFailures)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/replays", wrapper.CreateReplay)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/replays/{id}", wrapper.GetReplay)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/replays/{id}/items", wrapper.ListReplayItems)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/replays/{id}/start", wrapper.StartReplay)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/replays/{id}/cancel", wrapper.CancelReplay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sinks/postgres/tables", wrapper.ListSinkTables)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/operations/{id}", wrapper.GetOperation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/assistant", wrapper.GetAssistant)

@@ -59,7 +59,7 @@ type Flink interface {
 }
 
 type Kafka interface {
-	CreateDeadLetterTopic(context.Context, string) error
+	CreatePipelineTopic(context.Context, string) error
 	StartAtEnd(ctx context.Context, group, topic string) error
 }
 
@@ -69,6 +69,8 @@ type Reconciler struct {
 	kafka   Kafka
 	publish func(string, any)
 	wake    chan struct{}
+	// Blocked, if set, is told which event a job is stuck on.
+	Blocked func(context.Context, store.Deployment, flink.BlockingEvent, time.Time) error
 
 	mu           sync.Mutex
 	unknownSince *time.Time
@@ -223,7 +225,10 @@ func position(last *store.Deployment) string {
 }
 
 func (r *Reconciler) start(ctx context.Context, d store.Deployment, last *store.Deployment) error {
-	err := r.kafka.CreateDeadLetterTopic(ctx, pipeline.DeadLetterTopic(d.Slug))
+	err := r.kafka.CreatePipelineTopic(ctx, pipeline.DeadLetterTopic(d.Slug))
+	if err == nil {
+		err = r.kafka.CreatePipelineTopic(ctx, pipeline.ReplayTopic(d.Slug))
+	}
 	if _, source := pipeline.SourceOf(d.Spec); err == nil && source.StartFrom == "latest" {
 		err = r.kafka.StartAtEnd(ctx, pipeline.Group(d.Slug), source.Topic)
 	}
@@ -311,6 +316,11 @@ func (r *Reconciler) observe(ctx context.Context, d store.Deployment) error {
 	why := ""
 	if all, err := r.flink.Exceptions(ctx, d.FlinkJobId); err == nil && len(all) > 0 {
 		why = all[0].Message
+		if b, ok := flink.Blocking(all[0].Trace); ok && r.Blocked != nil {
+			if err := r.Blocked(ctx, d, b, all[0].At); err != nil {
+				slog.Warn("record the event a job is stuck on", "pipeline", d.Slug, "error", err)
+			}
+		}
 	}
 	switch {
 	case job.Ended():

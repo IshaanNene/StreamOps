@@ -85,6 +85,7 @@ code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
 .notice svg { flex: none; margin-top: 3px; }
 .empty { padding: 28px 16px; color: var(--ink-2); max-width: 62ch; }
 .empty strong { display: block; color: var(--ink); margin-bottom: 2px; }
+.panel > .scroll + *, .panel > .scroll + .pad { border-top: 1px solid var(--line); }
 .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 18px; align-items: start; }
 
 /* Figures */
@@ -178,6 +179,9 @@ dialog form { display: flex; flex-direction: column; gap: 14px; }
 /* Message viewer */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 .split.open { grid-template-columns: minmax(0, 1fr) minmax(340px, 42%); }
+.stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.tick { width: 16px; min-height: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent); vertical-align: -2px; }
+button.plain[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .detail { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
 .detail pre { margin: 0; padding: 12px 16px; background: var(--sunken); white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail h3 { font-size: 13px; font-weight: 600; padding: 12px 16px 6px; }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Graph } from "@/components/graph";
-import { PipelineStatus } from "@/components/pipelines";
+import { PipelineStatus, PipelineTabs } from "@/components/pipelines";
 import { Empty, ErrorNotice, Notice, PageHead, Status } from "@/components/ui";
 import { api, ApiError, unwrap, type DeployRequest, type Deployment, type PipelineDetail, type PipelineJob } from "@/lib/api";
 import { bytes, count, duration, rate, short, when } from "@/lib/format";
@@ -65,7 +65,6 @@ function Detail({ d }: { d: PipelineDetail }) {
           {now && !p.unknown_since && <span>since {when(now.state_at)}</span>}
           <span>Version {shown.version}</span>
           {now && <Link href={`/kafka/groups/${encodeURIComponent(`streamops.${p.slug}`)}`}>Consumer group</Link>}
-          {now && <Link href={`/kafka/topics/${encodeURIComponent(`${p.slug}.dlq`)}`}>Failed events</Link>}
         </>
       }>
         <div className="actions">
@@ -79,6 +78,7 @@ function Detail({ d }: { d: PipelineDetail }) {
           )}
         </div>
       </PageHead>
+      <PipelineTabs pipeline={p} current="" />
 
       {p.unknown_since && (
         <Notice tone="critical">
@@ -87,6 +87,11 @@ function Detail({ d }: { d: PipelineDetail }) {
       )}
       {!p.unknown_since && now?.error && (now.state === "failing" || now.state === "failed") && (
         <Notice tone="critical"><strong>{now.state === "failing" ? "The pipeline keeps failing." : "The pipeline failed."}</strong> {now.error}</Notice>
+      )}
+      {p.open_failures > 0 && (
+        <Notice tone="warning">
+          {count(p.open_failures)} {p.open_failures === 1 ? "event" : "events"} could not be processed. <Link href={`/pipelines/${p.id}/failures`}>See why, and send them again</Link>
+        </Notice>
       )}
       {waiting && runs && now!.id !== waiting.id && (
         <Notice tone="warning">Version {waiting.version} starts when version {now!.version} has saved its position and stopped.</Notice>
@@ -200,7 +205,7 @@ function StepFacts({ d, spec, id, job }: { d: PipelineDetail; spec: PipelineDeta
       {n?.received !== undefined && (
         <p>
           {count(n.received)} received, {count(n.passed ?? 0)} passed on{node.kind === "filter" && dropped > 0 && `, ${count(dropped)} filtered out`}
-          {n.failed ? <>, <Link href={`/kafka/topics/${encodeURIComponent(`${d.pipeline.slug}.dlq`)}?contains=${encodeURIComponent(id)}`}>{count(n.failed)} failed</Link></> : null}
+          {n.failed ? <>, <Link href={`/pipelines/${d.pipeline.id}/failures`}>{count(n.failed)} failed</Link></> : null}
         </p>
       )}
       {n?.backpressure && n.backpressure !== "ok" && (

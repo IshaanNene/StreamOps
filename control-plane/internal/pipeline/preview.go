@@ -72,7 +72,12 @@ func newStep(n Node) (step, error) {
 			return out, true, nil
 		}, nil
 	}
-	return func(e any) (any, bool, error) { return e, true, nil }, nil
+	return func(e any) (any, bool, error) {
+		if _, ok := e.(map[string]any); !ok && n.Kind == PostgresSink {
+			return nil, false, &EventError{"not_an_object", "The event is not a JSON object."}
+		}
+		return e, true, nil
+	}, nil
 }
 
 // Preview runs records, oldest first, through a spec that passed Check. It stops

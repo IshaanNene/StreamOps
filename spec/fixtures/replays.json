@@ -1,0 +1,29 @@
+{
+  "comment": "Every case runs in Go and in Java: an event that failed at a node is sent again, and reaches these sinks or fails at this node. Nodes are 'id kind', and an expression for filters and maps (which set x).",
+  "graphs": {
+    "line": {"nodes": ["in source.kafka", "check filter event.ok", "price map event.a + 1", "store sink.postgres"], "edges": ["in check", "check price", "price store"]},
+    "branches": {"nodes": ["in source.kafka", "left map event.a + 1", "right map event.b + 1", "one sink.postgres", "two sink.kafka"], "edges": ["in left", "in right", "left one", "right two"]},
+    "join": {"nodes": ["in source.kafka", "check filter event.ok", "price map event.a + 1", "store sink.postgres", "copy sink.kafka"], "edges": ["in check", "check price", "check store", "price store", "check copy"]},
+    "deep": {"nodes": ["in source.kafka", "first map event.a", "keep filter event.x > 1", "store sink.postgres", "copy sink.kafka"], "edges": ["in first", "first keep", "keep store", "first copy"]}
+  },
+  "cases": [
+    {"graph": "line", "failed_at": "price", "event": "{\"ok\":true,\"a\":1}", "sinks": ["store"]},
+    {"graph": "line", "failed_at": "price", "event": "{\"ok\":false,\"a\":1}", "sinks": []},
+    {"graph": "line", "failed_at": "price", "event": "{\"ok\":true}", "fails_at": "price"},
+    {"graph": "line", "failed_at": "price", "event": "{\"a\":1}", "fails_at": "check"},
+    {"graph": "line", "failed_at": "check", "event": "{\"ok\":true}", "fails_at": "price"},
+    {"graph": "line", "failed_at": "store", "event": "{\"ok\":true,\"a\":1}", "sinks": ["store"]},
+    {"graph": "line", "failed_at": "check", "event": "{\"ok\":tr", "fails_at": "check"},
+    {"graph": "line", "failed_at": "gone", "event": "{\"ok\":true,\"a\":1}", "sinks": []},
+    {"graph": "branches", "failed_at": "left", "event": "{\"a\":1}", "sinks": ["one"]},
+    {"graph": "branches", "failed_at": "right", "event": "{\"b\":1}", "sinks": ["two"]},
+    {"graph": "branches", "failed_at": "one", "event": "{\"a\":1}", "sinks": ["one"]},
+    {"graph": "join", "failed_at": "price", "event": "{\"ok\":true,\"a\":1}", "sinks": ["store"]},
+    {"graph": "join", "failed_at": "check", "event": "{\"ok\":true,\"a\":1}", "sinks": ["copy", "store"]},
+    {"graph": "join", "failed_at": "store", "event": "{\"ok\":true,\"a\":1}", "sinks": ["store"]},
+    {"graph": "deep", "failed_at": "first", "event": "{\"a\":1}", "sinks": ["copy"]},
+    {"graph": "deep", "failed_at": "first", "event": "{\"a\":2}", "sinks": ["copy", "store"]},
+    {"graph": "deep", "failed_at": "keep", "event": "{\"a\":2}", "sinks": ["store"]},
+    {"graph": "deep", "failed_at": "keep", "event": "{\"a\":1}", "sinks": []}
+  ]
+}

@@ -263,6 +263,8 @@ jobs:
             jq -e --argjson n "$COUNT" '.topic.messages == $n'
       - name: Kill parts of the stack while a pipeline runs, then count every order
         run: python3 -u deploy/test/pipelines.py
+      - name: Break a pipeline, fix it, replay the failed events and prove each one
+        run: python3 -u deploy/test/replay.py
       - name: Show container logs
         if: failure()
         run: docker compose logs --no-color --tail 200

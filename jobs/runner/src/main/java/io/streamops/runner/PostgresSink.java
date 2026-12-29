@@ -31,19 +31,35 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
     private final boolean stopsOnError;
     private final List<String> columns;
     private final String sql;
+    private final String replaySql;
+    private final Route route;
 
     private transient Connection connection;
     private transient PreparedStatement statement;
+    private transient PreparedStatement replayStatement;
     private transient List<Event> batch;
     private transient boolean timer;
     private transient Counter written;
     private transient Counter failed;
 
-    PostgresSink(Node node) {
+    PostgresSink(Node node, Route route) {
+        this.route = route;
         nodeId = node.id();
         stopsOnError = node.stopsOnError();
         columns = new ArrayList<>(node.texts("columns"));
         sql = sql(node.text("table"), columns, node.texts("key"));
+        replaySql = replaySql(sql);
+    }
+
+    /**
+     * Writes the row and says in the ledger what came of it, both or neither. A
+     * second attempt after a crash finds the row in place, so the first answer stays.
+     */
+    static String replaySql(String sql) {
+        return "WITH written AS (" + sql + " RETURNING 1)"
+                + " INSERT INTO streamops_replay_ledger (replay_id, node_id, origin, event_id, outcome)"
+                + " SELECT ?::uuid, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM written) THEN 'applied' ELSE 'superseded' END"
+                + " ON CONFLICT (replay_id, node_id, origin) DO NOTHING";
     }
 
     /**
@@ -77,6 +93,7 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
     @Override
     public void processElement(StreamRecord<Event> record) throws Exception {
         Event event = record.getValue();
+        if (!route.admits(event)) return;
         try {
             row(event); // unreadable events must not break a batch
         } catch (EventException e) {
@@ -115,12 +132,12 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
     private void flush() throws Exception {
         if (batch.isEmpty()) return;
         try {
-            retrying(() -> write(batch));
+            retrying(batch);
         } catch (Rejected r) {
             // Something in the batch is bad. Write one at a time to find it.
             for (Event event : batch) {
                 try {
-                    retrying(() -> write(List.of(event)));
+                    retrying(List.of(event));
                 } catch (Rejected one) {
                     reject(event, new EventException("database_" + one.state, one.getMessage()));
                 }
@@ -131,7 +148,7 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
 
     private void reject(Event event, EventException cause) {
         Failure failure = new Failure(event, nodeId, cause);
-        if (stopsOnError) throw failure.stop();
+        if (failure.stops(stopsOnError)) throw failure.stop();
         failed.inc();
         output.collect(new StreamRecord<>(failure));
     }
@@ -139,17 +156,31 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
     /** One transaction, so an error leaves nothing of the batch behind. */
     private void write(List<Event> events) throws SQLException {
         connect();
+        boolean replays = false;
+        boolean others = false;
         for (Event event : events) {
+            PreparedStatement s = event.replayId == null ? statement : replayStatement;
             try {
-                statement.setString(1, event.id());
-                statement.setString(2, event.time().toString());
-                statement.setString(3, row(event));
+                s.setString(1, event.id());
+                s.setString(2, event.time().toString());
+                s.setString(3, row(event));
             } catch (EventException e) {
                 throw new IllegalStateException(e); // checked when it was added
             }
-            statement.addBatch();
+            if (event.replayId == null) {
+                others = true;
+            } else {
+                replays = true;
+                s.setString(4, event.replayId);
+                s.setString(5, nodeId);
+                s.setString(6, event.origin());
+                s.setString(7, event.id());
+            }
+            s.addBatch();
         }
-        statement.executeBatch();
+        // Their order does not matter: the newer event wins either way.
+        if (others) statement.executeBatch();
+        if (replays) replayStatement.executeBatch();
         connection.commit();
         written.inc(events.size());
     }
@@ -165,22 +196,19 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
         return Json.MAPPER.writeValueAsString(row);
     }
 
-    interface Work {
-        void run() throws SQLException;
-    }
-
     /** An unavailable database delays events. It never turns them into failures. */
-    private void retrying(Work work) throws Exception {
+    private void retrying(List<Event> events) throws Exception {
         long started = System.nanoTime();
         for (long wait = 100; ; wait = Math.min(wait * 2, 5000)) {
             try {
-                work.run();
+                write(events);
                 return;
             } catch (SQLException e) {
                 SQLException cause = e.getNextException() != null ? e.getNextException() : e;
-                if (isBadData(cause.getSQLState())) {
+                if (isBadData(cause.getSQLState()) || isMissing(cause.getSQLState()) && events.stream().anyMatch(x -> x.replayId != null)) {
                     connection.rollback();
                     statement.clearBatch();
+                    replayStatement.clearBatch();
                     throw new Rejected(cause);
                 }
                 disconnect();
@@ -194,6 +222,14 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
     /** Class 22 is a bad value and class 23 a broken constraint. */
     static boolean isBadData(String state) {
         return state != null && (state.startsWith("22") || state.startsWith("23"));
+    }
+
+    /**
+     * No such table, or no right to use it. A replay finds this out about the ledger,
+     * and must not stop the pipeline for it.
+     */
+    static boolean isMissing(String state) {
+        return state != null && state.startsWith("42");
     }
 
     /** Connection, deadlock, resources, shutdown. Not a missing table or a refused login. */
@@ -220,6 +256,7 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
         connection = DriverManager.getConnection(p.getProperty("url"), p);
         connection.setAutoCommit(false);
         statement = connection.prepareStatement(sql);
+        replayStatement = connection.prepareStatement(replaySql);
     }
 
     private void disconnect() {
@@ -230,5 +267,6 @@ final class PostgresSink extends AbstractStreamOperator<Failure> implements OneI
         }
         connection = null;
         statement = null;
+        replayStatement = null;
     }
 }

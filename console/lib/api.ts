@@ -32,6 +32,15 @@ export type NodePreview = Schemas["NodePreview"];
 export type JobNode = Schemas["JobNode"];
 export type SinkTable = Schemas["SinkTable"];
 
+export type Failure = Schemas["Failure"];
+export type FailureFilter = Schemas["FailureFilter"];
+export type FailureGroup = Schemas["FailureGroup"];
+export type FailureSelection = Schemas["FailureSelection"];
+export type DiscardRequest = Schemas["DiscardRequest"];
+export type Replay = Schemas["Replay"];
+export type ReplayCounts = Schemas["ReplayCounts"];
+export type ReplayItemState = Schemas["ReplayItemState"];
+
 /** The control plane refuses changes that are not declared as JSON, even those without a body. */
 export const api = createClient<paths>({ baseUrl: "/api/v1", headers: { "Content-Type": "application/json" } });
 

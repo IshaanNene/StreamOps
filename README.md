@@ -1,8 +1,8 @@
 # StreamOps
 
-An open source console for Kafka event pipelines. Draw a pipeline and run it on Flink, search a topic, open a broken event, see which consumers are behind, and ask questions with a language model you choose.
+An open source console for Kafka event pipelines. Draw a pipeline and run it on Flink, search a topic, open a broken event, fix the pipeline and send the failed events again, see which consumers are behind, and ask questions with a language model you choose.
 
-Milestones 1 and 2 of 7 are built. Replay, tracing and incidents are designed but not written. See [the specification](docs/SPEC.md).
+Milestones 1 to 3 of 7 are built. Tracing, logs and incidents are designed but not written. See [the specification](docs/SPEC.md).
 
 ## Run it
 
@@ -15,6 +15,8 @@ docker compose up -d
 Open <http://localhost:3000>, go to **Event generator** and start a run. Follow the link in the **Malformed** column to see the broken orders.
 
 Then go to **Pipelines**, choose **New pipeline**, and save and deploy the example. It checks each order, works out its total and stores it in PostgreSQL. Orders that fail go to a topic of their own.
+
+To see a failure repaired, change the `price` step to `event.amount_cents - event.discount.amount_cents` and deploy that. Orders without a discount now fail. **Failed events** on the pipeline's page groups them by cause. Put the old expression back in a new version, choose the cause, check what the new version would do with those orders, and send them again. Each one ends with an outcome that was read back from the destination.
 
 If a port is taken, set `CONSOLE_PORT`, `API_PORT` or `KAFKA_PORT`. Everything binds to `127.0.0.1`, because there is no login.
 
@@ -59,6 +61,6 @@ make test-integration
 make test-pipelines
 ```
 
-`make test` needs no Docker: the Go tests talk to an in-process Kafka. `make test-integration` starts a real Kafka and PostgreSQL. `make test-pipelines` kills parts of the running stack while a pipeline works, then counts every order. CI runs the first on Linux, macOS and Windows, each on Intel and ARM, and the Go tests also as a 32-bit build on one CPU. The Java tests and the other two commands run on Linux only.
+`make test` needs no Docker: the Go tests talk to an in-process Kafka. `make test-integration` starts a real Kafka and PostgreSQL. `make test-pipelines` kills parts of the running stack while a pipeline works and while it replays failed events, then checks every order. It needs all four of the task slots, so stop your own pipelines first. CI runs the first on Linux, macOS and Windows, each on Intel and ARM, and the Go tests also as a 32-bit build on one CPU. The Java tests and the other two commands run on Linux only.
 
 After editing `spec/openapi.yaml`, run `make generate`. `make site` serves the marketing site at <http://localhost:3001>.

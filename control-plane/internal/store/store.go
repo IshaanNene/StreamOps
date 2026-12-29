@@ -131,7 +131,7 @@ func classify(err error) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		switch pg.Code[:2] {
-		case "08", "53", "57": // connection, resources, operator intervention
+		case "08", "40", "53", "57": // connection, deadlock, resources, operator intervention
 			return apperr.Unavailable(service, err)
 		}
 		return err

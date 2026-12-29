@@ -66,7 +66,8 @@ func (s *Store) pipelines(ctx context.Context, id *uuid.UUID) ([]api.Pipeline, e
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT p.id, p.slug, p.name, p.desired_state, w.version, (SELECT max(version) FROM pipeline_versions WHERE pipeline_id = p.id), p.created_at
+		SELECT p.id, p.slug, p.name, p.desired_state, w.version, (SELECT max(version) FROM pipeline_versions WHERE pipeline_id = p.id),
+			(SELECT count(*) FROM failed_events f WHERE f.pipeline_id = p.id AND f.status IN ('open', 'replaying')), p.created_at
 		FROM pipelines p LEFT JOIN pipeline_versions w ON w.id = p.desired_version_id
 		WHERE p.archived_at IS NULL AND ($1::uuid IS NULL OR p.id = $1) ORDER BY lower(p.name), p.id`, id)
 	if err != nil {
@@ -74,7 +75,7 @@ func (s *Store) pipelines(ctx context.Context, id *uuid.UUID) ([]api.Pipeline, e
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (api.Pipeline, error) {
 		var p api.Pipeline
-		return p, r.Scan(&p.Id, &p.Slug, &p.Name, &p.DesiredState, &p.DesiredVersion, &p.LatestVersion, &p.CreatedAt)
+		return p, r.Scan(&p.Id, &p.Slug, &p.Name, &p.DesiredState, &p.DesiredVersion, &p.LatestVersion, &p.OpenFailures, &p.CreatedAt)
 	})
 	if err != nil {
 		return nil, classify(err)

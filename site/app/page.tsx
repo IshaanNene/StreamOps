@@ -7,9 +7,9 @@ const loop: { title: string; text: string; stage: Stage }[] = [
   { title: "Generate", text: "Send orders at a rate you choose, with a share of them broken on purpose. A seed repeats the same run.", stage: "built" },
   { title: "Inspect", text: "Search a topic and open one event: key, headers, exact bytes, and why it doesn't parse.", stage: "built" },
   { title: "Process", text: "Draw a pipeline as a graph, try it on recent events, and run it on Flink.", stage: "built" },
-  { title: "Diagnose", text: "Failures are grouped by cause, with the first failing event pinned.", stage: "planned" },
-  { title: "Replay", text: "Try the fix on the real failed events, then send only those again.", stage: "planned" },
-  { title: "Prove", text: "Every replayed event ends with a recorded outcome in the destination.", stage: "planned" },
+  { title: "Diagnose", text: "Failures are grouped by cause. Open one to see its error, exact bytes and earlier attempts.", stage: "built" },
+  { title: "Replay", text: "Try the fix on the real failed events, then send only those again.", stage: "built" },
+  { title: "Prove", text: "Every replayed event ends with a recorded outcome, read back from the destination.", stage: "built" },
 ];
 
 export default function Home() {
@@ -19,8 +19,8 @@ export default function Home() {
         <div className="words">
           <h1>Find the event that broke your pipeline</h1>
           <p className="lead">
-            StreamOps is an open source console for Kafka. Draw a pipeline and run it on Flink, open the bad event, see who
-            is falling behind, and ask questions with a model you choose.
+            StreamOps is an open source console for Kafka. Draw a pipeline and run it on Flink, open the bad event, fix the
+            pipeline and replay what failed, see who is falling behind, and ask questions with a model you choose.
           </p>
           <div className="buttons">
             <Link href="#run" className="button primary">Run it locally</Link>
@@ -63,7 +63,7 @@ export default function Home() {
       <section className="frame">
         <div className="words">
           <h2>From a bad event to a proven fix</h2>
-          <p>The first two steps work today. The rest is designed in the <a href={`${repo}/blob/main/docs/SPEC.md`}>specification</a> and gets built in this order.</p>
+          <p>Every step works today. Traces, logs and incidents come next, and are designed in the <a href={`${repo}/blob/main/docs/SPEC.md`}>specification</a>.</p>
         </div>
         <ol className="loop">
           {loop.map((s) => (
@@ -109,7 +109,7 @@ export default function Home() {
       <section className="frame run" id="run">
         <div className="words">
           <h2>Run it locally</h2>
-          <p>You need Docker and about 1 GB of free memory. The first start builds the images, so it takes a few minutes.</p>
+          <p>You need Docker and about 5 GB of memory for it. The first start builds the images, so it takes a few minutes.</p>
         </div>
         <pre>{`git clone ${repo}.git\ncd StreamOps\ndocker compose up -d\n\n# then open http://localhost:3000`}</pre>
       </section>

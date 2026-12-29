@@ -70,6 +70,9 @@ var nodeID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
 // DeadLetterTopic is where a pipeline sends events it cannot process.
 func DeadLetterTopic(slug string) string { return slug + ".dlq" }
 
+// ReplayTopic is where failed events are sent again. Only this pipeline reads it.
+func ReplayTopic(slug string) string { return slug + ".replay" }
+
 // Group is the pipeline's consumer group.
 func Group(slug string) string { return "streamops." + slug }
 
@@ -355,6 +358,8 @@ func CheckAgainst(s Spec, slug string, w World) []Issue {
 			case topic == "":
 			case slug != "" && topic == DeadLetterTopic(slug):
 				out.add(n.Id, "topic", "%s holds this pipeline's own failed events.", topic)
+			case slug != "" && topic == ReplayTopic(slug):
+				out.add(n.Id, "topic", "%s is only for this pipeline's own replays.", topic)
 			case w.Topics == nil:
 				unknown(n.Id, "topic", "Kafka", "this topic")
 			case !slices.Contains(w.Topics, topic):

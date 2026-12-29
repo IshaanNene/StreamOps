@@ -338,7 +338,7 @@ func (p *plane) Exceptions(context.Context, string) ([]flink.Exception, error) {
 	return []flink.Exception{{Message: "it broke"}}, p.flink(func() error { return nil })
 }
 
-func (p *plane) CreateDeadLetterTopic(context.Context, string) error {
+func (p *plane) CreatePipelineTopic(context.Context, string) error {
 	return p.call(func() error { return nil })
 }
 func (p *plane) StartAtEnd(context.Context, string, string) error { return nil }

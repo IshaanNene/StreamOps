@@ -12,7 +12,7 @@ No product can ship and maintain an adapter for every system. StreamOps speaks a
 | OpenAI-style chat completions | Ollama, vLLM, LM Studio, hosted models | Built, for the assistant |
 | Anthropic Messages API | Claude | Built, for the assistant |
 | Prometheus text format | Prometheus, Grafana, and agents that scrape Prometheus endpoints | Built, at `/metrics` |
-| PostgreSQL protocol | The bundled sink database, as the destination of a pipeline. Your own database is not supported yet | Built |
+| PostgreSQL protocol | The bundled sink database, as the destination of a pipeline. Your own database is not supported yet, and will need the [replay ledger table](SPEC.md#6-data-model) | Built |
 | Kafka Connect REST API | Databases, queues and SaaS tools that already have a Kafka Connect connector | Planned |
 | S3 API | Object stores | Planned, milestone 5 |
 | OTLP | Tracing and log backends | Planned, milestone 4 |

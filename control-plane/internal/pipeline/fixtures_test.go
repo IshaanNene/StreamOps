@@ -5,7 +5,11 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
 )
 
 func fixtures[T any](t *testing.T, name string) []T {
@@ -83,6 +87,53 @@ func TestSchemaFixtures(t *testing.T) {
 				t.Error(err)
 			} else if !c.Valid {
 				wantEventError(t, nil, err)
+			}
+		})
+	}
+}
+
+func TestReplayFixtures(t *testing.T) {
+	var f struct {
+		Graphs map[string]struct{ Nodes, Edges []string }
+		Cases  []struct {
+			Graph, Event string
+			FailedAt     string `json:"failed_at"`
+			FailsAt      string `json:"fails_at"`
+			Sinks        []string
+		}
+	}
+	b, err := os.ReadFile("../../../spec/fixtures/replays.json")
+	if err == nil {
+		err = json.Unmarshal(b, &f)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range f.Cases {
+		t.Run(c.Graph+" "+c.FailedAt+" "+c.Event, func(t *testing.T) {
+			var s Spec
+			for _, n := range f.Graphs[c.Graph].Nodes {
+				part := strings.SplitN(n, " ", 3)
+				node := Node{Id: part[0], Kind: api.PipelineNodeKind(part[1]), Config: json.RawMessage(`{}`)}
+				switch node.Kind {
+				case Filter:
+					node.Config, _ = json.Marshal(FilterConfig{part[2]})
+				case Map:
+					node.Config, _ = json.Marshal(MapConfig{map[string]string{"x": part[2]}})
+				}
+				s.Nodes = append(s.Nodes, node)
+			}
+			for _, e := range f.Graphs[c.Graph].Edges {
+				s.Edges = append(s.Edges, strings.Fields(e))
+			}
+			d, err := NewDryRun(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sinks, node, err := d.Try(c.FailedAt, []byte(c.Event))
+			slices.Sort(sinks)
+			if node != c.FailsAt || (err != nil) != (c.FailsAt != "") || !slices.Equal(sinks, c.Sinks) {
+				t.Errorf("reached %v, failed at %q (%v)", sinks, node, err)
 			}
 		})
 	}

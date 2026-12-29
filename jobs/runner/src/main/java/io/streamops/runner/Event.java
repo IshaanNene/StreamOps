@@ -5,6 +5,8 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
@@ -20,6 +22,12 @@ import tools.jackson.databind.node.ObjectNode;
 public class Event {
     static final String ID = "streamops-event-id";
     static final String TIME = "streamops-event-ts";
+    // On a replayed event. The control plane writes them, see recovery/record.go.
+    static final String REPLAY = "streamops-replay-id";
+    static final String REPLAY_NODE = "streamops-replay-node";
+    static final String ORIGIN = "streamops-origin";
+    static final String ORIGIN_TIME = "streamops-origin-ts";
+    private static final Set<String> REPLAY_HEADERS = Set.of(REPLAY, REPLAY_NODE, ORIGIN, ORIGIN_TIME);
 
     public String topic;
     public int partition;
@@ -32,6 +40,11 @@ public class Event {
     public byte[][] headerValues;
     /** The JSON after a map step. Null while the event is as it arrived. */
     public byte[] changed;
+    /** Null unless the event is sent again after it failed at a node. */
+    public String replayId;
+    public String replayNode;
+    /** It has got past that node this time. */
+    public boolean passed;
 
     private transient JsonNode json;
     private transient Object values;
@@ -52,6 +65,31 @@ public class Event {
         for (int i = 0; i < headers.length; i++) {
             e.headerNames[i] = headers[i].key();
             e.headerValues[i] = headers[i].value() == null ? new byte[0] : headers[i].value();
+        }
+        return e;
+    }
+
+    /**
+     * An event from the replay topic, which is the original again: it keeps its
+     * coordinates, and so its identity and age. Null if it is not from StreamOps.
+     */
+    static Event replayed(ConsumerRecord<byte[], byte[]> r) {
+        Event e = of(r);
+        String origin = e.header(ORIGIN);
+        String time = e.header(ORIGIN_TIME);
+        e.replayId = e.header(REPLAY);
+        e.replayNode = e.header(REPLAY_NODE);
+        if (origin == null || time == null || e.replayId == null || e.replayNode == null) return null;
+        String[] part = origin.split(":");
+        try {
+            UUID.fromString(e.replayId); // the ledger's column has this type
+            if (part.length != 3) return null;
+            e.topic = part[0];
+            e.partition = Integer.parseInt(part[1]);
+            e.offset = Long.parseLong(part[2]);
+            e.timestamp = Long.parseLong(time);
+        } catch (IllegalArgumentException x) {
+            return null;
         }
         return e;
     }
@@ -86,6 +124,20 @@ public class Event {
             }
             copy.set(e.getKey(), Json.MAPPER.valueToTree(result));
         }
+        Event out = copy();
+        out.changed = Json.write(copy);
+        out.json = copy;
+        out.values = null;
+        return out;
+    }
+
+    Event pass() {
+        Event out = copy();
+        out.passed = true;
+        return out;
+    }
+
+    private Event copy() {
         Event out = new Event();
         out.topic = topic;
         out.partition = partition;
@@ -95,8 +147,12 @@ public class Event {
         out.value = value;
         out.headerNames = headerNames;
         out.headerValues = headerValues;
-        out.changed = Json.write(copy);
-        out.json = copy;
+        out.changed = changed;
+        out.replayId = replayId;
+        out.replayNode = replayNode;
+        out.passed = passed;
+        out.json = json;
+        out.values = values;
         return out;
     }
 
@@ -130,14 +186,21 @@ public class Event {
         return found;
     }
 
-    /** The original headers, with an identity added if the producer gave none. */
+    /**
+     * The original headers, with an identity added if the producer gave none. Replay
+     * headers are only passed on for this pipeline's own replays: another pipeline
+     * may have written the source topic while it was replaying.
+     */
     Headers headers() {
         Headers out = new RecordHeaders();
         for (int i = 0; i < headerNames.length; i++) {
-            if (!headerNames[i].startsWith(Failure.PREFIX)) out.add(headerNames[i], headerValues[i]);
+            if (!headerNames[i].startsWith(Failure.PREFIX) && !REPLAY_HEADERS.contains(headerNames[i])) out.add(headerNames[i], headerValues[i]);
         }
         if (header(ID) == null) out.add(ID, id().getBytes(StandardCharsets.UTF_8));
         if (header(TIME) == null) out.add(TIME, time().toString().getBytes(StandardCharsets.UTF_8));
+        if (replayId != null) {
+            for (String name : REPLAY_HEADERS) out.add(name, header(name).getBytes(StandardCharsets.UTF_8));
+        }
         return out;
     }
 }

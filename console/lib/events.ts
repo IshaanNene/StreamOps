@@ -1,7 +1,7 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
-import type { GeneratorRun, GeneratorRunList, Operation, Overview, Pipeline, PipelineDetail, PipelineList } from "./api.ts";
+import type { GeneratorRun, GeneratorRunList, Operation, Overview, Pipeline, PipelineDetail, PipelineList, Replay } from "./api.ts";
 
-export const eventNames = ["overview", "generator", "pipeline", "operation"] as const;
+export const eventNames = ["overview", "generator", "pipeline", "operation", "failures", "replay"] as const;
 
 /** Writes one server-sent event into the query cache, so pages just read queries. */
 export function applyEvent(client: QueryClient, name: (typeof eventNames)[number], data: unknown) {
@@ -31,6 +31,17 @@ export function applyEvent(client: QueryClient, name: (typeof eventNames)[number
     client.setQueryData<Overview>(["overview"], (old) =>
       old && { ...old, generators: old.generators.map((r) => (r.id === run.id ? run : r)) },
     );
+  }
+  if (name === "failures") {
+    const { pipeline_id: id } = data as { pipeline_id: string };
+    for (const key of ["failure-groups", "failures", "pipeline"]) void client.invalidateQueries({ queryKey: [key, id] });
+    for (const key of ["failure", "pipelines"]) void client.invalidateQueries({ queryKey: [key] });
+  }
+  if (name === "replay") {
+    const replay = data as Replay;
+    client.setQueryData<Replay>(["replay", replay.id], replay);
+    void client.invalidateQueries({ queryKey: ["replays", replay.pipeline_id] });
+    void client.invalidateQueries({ queryKey: ["replay-items", replay.id] });
   }
   if (name === "pipeline") {
     const pipeline = data as Pipeline;
