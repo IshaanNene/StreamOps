@@ -11,6 +11,11 @@ record Job(String slug, String versionId, String deploymentId, Spec spec) {
         return slug + ".dlq";
     }
 
+    /** And come back from here. It creates this one as well. */
+    String replayTopic() {
+        return slug + ".replay";
+    }
+
     String group() {
         return "streamops." + slug;
     }

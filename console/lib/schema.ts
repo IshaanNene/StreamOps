@@ -30,7 +30,7 @@ export interface paths {
         };
         /**
          * Server-sent events
-         * @description Event names are `overview` (an Overview), `generator` (a GeneratorRun) and `operation` (an Operation). An Overview is sent on connect.
+         * @description Event names are `overview` (an Overview), `generator` (a GeneratorRun), `operation` (an Operation), `pipeline` (a Pipeline), `replay` (a Replay) and `failures` (only a pipeline_id, whose failures changed). An Overview is sent on connect.
          */
         get: operations["streamEvents"];
         put?: never;
@@ -331,6 +331,177 @@ export interface paths {
         get: operations["getPipelineJob"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/failure-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Failed events, grouped by step and kind of error */
+        get: operations["listFailureGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFailures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{id}/replays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listReplays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/failures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFailure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/failures/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give up on failed events, with a reason
+         * @description They stay on record and in the dead letter topic. Events that are being replayed are left alone.
+         */
+        post: operations["discardFailures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose failed events and try them against a version
+         * @description Nothing is sent. The answer holds the result of running each event through the version's validate, filter and map nodes. The choice of events is fixed now, so failures that arrive later are not included. A blocking failure is a 409, because Flink reads that event again by itself.
+         */
+        post: operations["createReplay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replays/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReplay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replays/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listReplayItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replays/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The version must be running. A pipeline replays one selection at a time. */
+        post: operations["startReplay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replays/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stops sending. Events already sent are still followed to their outcome. */
+        post: operations["cancelReplay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -752,6 +923,11 @@ export interface components {
             desired_state: "running" | "stopped";
             desired_version?: number;
             latest_version: number;
+            /**
+             * Format: int64
+             * @description Failed events that are neither fixed nor discarded.
+             */
+            open_failures: number;
             /** Format: date-time */
             created_at: string;
             /** @description The current deployment, or the last one. Missing if it was never deployed. */
@@ -850,6 +1026,227 @@ export interface components {
              */
             committed_lag?: number;
         };
+        /**
+         * @description Open includes events that are being replayed.
+         * @default open
+         * @enum {string}
+         */
+        FailureFilter: "open" | "resolved" | "discarded";
+        FailureGroup: {
+            fingerprint: string;
+            node_id: string;
+            disposition: components["schemas"]["Disposition"];
+            error_class: string;
+            /** @description From the event that failed last. */
+            error_message: string;
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            replaying: number;
+            /** Format: date-time */
+            first_failed_at: string;
+            /** Format: date-time */
+            last_failed_at: string;
+            last_version: number;
+        };
+        /**
+         * @description dead_letter: set aside while the pipeline went on. Deploy a fix, then replay. blocking: the pipeline is stopped on it. Deploy a fix and Flink reads it again.
+         * @enum {string}
+         */
+        Disposition: "dead_letter" | "blocking";
+        FailureGroupList: {
+            items: components["schemas"]["FailureGroup"][];
+        };
+        Failure: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            pipeline_id: string;
+            node_id: string;
+            disposition: components["schemas"]["Disposition"];
+            /** @enum {string} */
+            status: "open" | "replaying" | "resolved" | "discarded";
+            event_id: string;
+            trace_id?: string;
+            source_topic: string;
+            /** Format: int32 */
+            source_partition: number;
+            /** Format: int64 */
+            source_offset: number;
+            /** Format: date-time */
+            source_ts: string;
+            error_class: string;
+            error_message: string;
+            fingerprint: string;
+            failure_count: number;
+            /** Format: date-time */
+            first_failed_at: string;
+            /** Format: date-time */
+            last_failed_at: string;
+            first_version: number;
+            last_version: number;
+            /**
+             * Format: date-time
+             * @description When it was fixed or discarded.
+             */
+            resolved_at?: string;
+            discard_reason?: string;
+        };
+        FailureList: {
+            items: components["schemas"]["Failure"][];
+            next_cursor?: string;
+        };
+        FailureDetail: {
+            failure: components["schemas"]["Failure"];
+            key?: components["schemas"]["Bytes"];
+            payload?: components["schemas"]["Bytes"];
+            /**
+             * @description Expired means that it was too large to keep and Kafka has deleted it since.
+             * @enum {string}
+             */
+            payload_state: "available" | "null" | "expired";
+            headers: components["schemas"]["Header"][];
+            /** @description Newest first. */
+            attempts: components["schemas"]["ReplayAttempt"][];
+        };
+        ReplayAttempt: {
+            /** Format: uuid */
+            replay_id: string;
+            version: number;
+            state: components["schemas"]["ReplayItemState"];
+            error?: string;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description Every condition given must match. An empty selection means every open failure. */
+        FailureSelection: {
+            /**
+             * @description Resolved sends events again that an earlier replay already fixed.
+             * @default open
+             * @enum {string}
+             */
+            status: "open" | "resolved";
+            ids?: string[];
+            fingerprints?: string[];
+            /** Format: date-time */
+            failed_after?: string;
+            /** Format: date-time */
+            failed_before?: string;
+        };
+        DiscardRequest: {
+            /** Format: uuid */
+            pipeline_id: string;
+            selection: components["schemas"]["FailureSelection"];
+            reason: string;
+        };
+        CreateReplayRequest: {
+            /** Format: uuid */
+            pipeline_id: string;
+            /** Format: uuid */
+            target_version_id: string;
+            selection: components["schemas"]["FailureSelection"];
+            /** @default 100 */
+            rate_per_second: number;
+        };
+        ReplayPreflight: {
+            selected: number;
+            would_pass: number;
+            /** @description A filter would drop them. That also resolves the failure. */
+            would_filter: number;
+            /** @description They are not sent. */
+            would_fail: number;
+            /** @description Too large to keep, and Kafka has deleted them since. They are not sent. */
+            payload_expired: number;
+            /** @description Matching events beyond the most that one replay can hold. */
+            left_out: number;
+            /** @description Some events last failed in this same version. */
+            same_version_as_failure: boolean;
+            /** @description Sinks. Whether they accept an event is only known after sending it. */
+            not_checked: string[];
+            /** @description Why events would fail, most frequent first. */
+            failures: components["schemas"]["PreflightFailure"][];
+        };
+        PreflightFailure: {
+            node_id: string;
+            message: string;
+            count: number;
+            /**
+             * Format: uuid
+             * @description One of them.
+             */
+            failure_id: string;
+        };
+        /**
+         * @description applied: written to the sink. superseded: the sink already held this event or a newer one for the same key. filtered: dropped by a filter, as the dry run said. failed_again: did not get past the step it failed at. failed_later: got past it and failed at a later step, which opened a new failure. unconfirmed: no evidence before the timeout.
+         * @enum {string}
+         */
+        ReplayItemState: "queued" | "produced" | "applied" | "superseded" | "filtered" | "failed_again" | "failed_later" | "unconfirmed" | "cancelled";
+        ReplayCounts: {
+            queued: number;
+            /** @description Sent, with no outcome yet. */
+            produced: number;
+            applied: number;
+            superseded: number;
+            filtered: number;
+            failed_again: number;
+            failed_later: number;
+            unconfirmed: number;
+            cancelled: number;
+        };
+        Replay: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            pipeline_id: string;
+            pipeline_name: string;
+            /** Format: uuid */
+            target_version_id: string;
+            target_version: number;
+            /** @enum {string} */
+            state: "draft" | "producing" | "verifying" | "completed" | "cancelled" | "failed";
+            /** @description Why it is not moving. */
+            waiting_for?: string;
+            selection: components["schemas"]["FailureSelection"];
+            rate_per_second: number;
+            preflight: components["schemas"]["ReplayPreflight"];
+            counts: components["schemas"]["ReplayCounts"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            cancelled_at?: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
+        ReplayList: {
+            items: components["schemas"]["Replay"][];
+            next_cursor?: string;
+        };
+        ReplayItem: {
+            /** Format: uuid */
+            failure_id: string;
+            event_id: string;
+            node_id: string;
+            source_topic: string;
+            /** Format: int32 */
+            source_partition: number;
+            /** Format: int64 */
+            source_offset: number;
+            state: components["schemas"]["ReplayItemState"];
+            error?: string;
+            /**
+             * Format: int64
+             * @description Its place in the replay topic.
+             */
+            replay_offset?: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ReplayItemList: {
+            items: components["schemas"]["ReplayItem"][];
+            next_cursor?: string;
+        };
         SinkColumn: {
             name: string;
             type: string;
@@ -871,7 +1268,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "topic.create" | "generator.start" | "generator.stop" | "pipeline.create" | "pipeline.save" | "pipeline.deploy" | "pipeline.stop" | "pipeline.restart";
+            kind: "topic.create" | "generator.start" | "generator.stop" | "pipeline.create" | "pipeline.save" | "pipeline.deploy" | "pipeline.stop" | "pipeline.restart" | "failure.discard" | "replay.start" | "replay.cancel";
             target_type: string;
             target_id: string;
             /** @enum {string} */
@@ -1433,6 +1830,239 @@ export interface operations {
                     "application/json": components["schemas"]["PipelineJob"];
                 };
             };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listFailureGroups: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["FailureFilter"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The 200 groups that failed most recently. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailureGroupList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listFailures: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["FailureFilter"];
+                fingerprint?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Most recent first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailureList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listReplays: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first. Drafts that were never started are left out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getFailure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One failed event with its original content and every attempt to replay it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailureDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    discardFailures: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscardRequest"];
+            };
+        };
+        responses: {
+            202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createReplay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description A draft. Start it to send the events that would not fail again. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Replay"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getReplay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The replay with its progress. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Replay"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listReplayItems: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["ReplayItemState"];
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events in the order they are sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayItemList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    startReplay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelReplay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Same key and body returns the first operation. Same key, different body is a 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
             default: components["responses"]["Problem"];
         };
     };

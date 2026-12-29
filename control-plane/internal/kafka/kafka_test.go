@@ -250,7 +250,7 @@ func FuzzEncode(f *testing.F) {
 		if limit < 0 || in == nil {
 			t.Skip()
 		}
-		out := encode(in, limit)
+		out := Encode(in, limit)
 		if out.Size != len(in) || out.Truncated != (len(in) > limit) {
 			t.Fatalf("size=%d truncated=%v for %d bytes, limit %d", out.Size, out.Truncated, len(in), limit)
 		}

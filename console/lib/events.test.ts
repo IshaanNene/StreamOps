@@ -55,3 +55,14 @@ test("a version saved in another tab shows up", () => {
   assert.equal(stale(c, ["pipeline", "p"]), true);
   assert.equal(stale(c, ["pipeline", "q"]), false);
 });
+
+test("failures and replays update their pages and no others", () => {
+  const c = new QueryClient();
+  for (const key of [["failure-groups", "p", "open"], ["failures", "p", "open", "x"], ["pipeline", "p"], ["failures", "q", "open", "x"], ["replays", "p"], ["replay-items", "r"]]) c.setQueryData(key, {});
+  applyEvent(c, "failures", { pipeline_id: "p" });
+  assert.deepEqual([["failure-groups", "p", "open"], ["failures", "p", "open", "x"], ["pipeline", "p"], ["failures", "q", "open", "x"], ["replays", "p"]].map((k) => stale(c, k)), [true, true, true, false, false]);
+  applyEvent(c, "replay", { id: "r", pipeline_id: "p", state: "verifying" });
+  assert.equal((c.getQueryData(["replay", "r"]) as { state: string }).state, "verifying");
+  assert.equal(stale(c, ["replays", "p"]), true);
+  assert.equal(stale(c, ["replay-items", "r"]), true);
+});

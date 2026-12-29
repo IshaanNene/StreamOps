@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/url"
 
+	"github.com/google/uuid"
+
 	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
+	"github.com/IshaanNene/StreamOps/control-plane/internal/apperr"
 	"github.com/IshaanNene/StreamOps/control-plane/internal/kafka"
 )
 
@@ -24,6 +27,7 @@ type Tool struct {
 type Args struct {
 	Topic     string `json:"topic"`
 	Group     string `json:"group"`
+	Pipeline  string `json:"pipeline"`
 	Partition *int32 `json:"partition"`
 	Offset    *int64 `json:"offset"`
 	Contains  string `json:"contains"`
@@ -33,6 +37,7 @@ type Args struct {
 var params = map[string]map[string]any{
 	"topic":     {"type": "string", "description": "Topic name"},
 	"group":     {"type": "string", "description": "Consumer group name"},
+	"pipeline":  {"type": "string", "description": "A pipeline's slug, from list_pipelines"},
 	"partition": {"type": "integer", "description": "Only this partition"},
 	"offset":    {"type": "integer", "description": "Read forwards from this offset. Needs partition. Without it, the newest messages come first"},
 	"contains":  {"type": "string", "description": "Only messages whose key, headers or value contain this exact text"},
@@ -50,7 +55,7 @@ func (t Tool) schema() (properties map[string]any, required []string) {
 
 func (a *Args) check(t Tool) error {
 	for _, r := range t.Required {
-		if (r == "topic" && a.Topic == "") || (r == "group" && a.Group == "") {
+		if (r == "topic" && a.Topic == "") || (r == "group" && a.Group == "") || (r == "pipeline" && a.Pipeline == "") {
 			return errors.New(r + " is required.")
 		}
 	}
@@ -68,7 +73,8 @@ func (a *Args) check(t Tool) error {
 }
 
 func Tools(overview func() api.Overview, k *kafka.Client, runs func(context.Context) ([]api.GeneratorRun, error),
-	pipelines func(context.Context) ([]api.Pipeline, error)) []Tool {
+	pipelines func(context.Context) ([]api.Pipeline, error),
+	failures func(context.Context, uuid.UUID, api.FailureFilter) ([]api.FailureGroup, error)) []Tool {
 	fixed := func(label, href string) func(Args) (string, string) {
 		return func(Args) (string, string) { return label, href }
 	}
@@ -108,9 +114,24 @@ func Tools(overview func() api.Overview, k *kafka.Client, runs func(context.Cont
 		{Name: "list_generator_runs", Title: "Generator runs", Description: "The 20 most recent event generator runs, with their settings, seed, progress, malformed count and any error.",
 			describe: fixed("Listed generator runs", "/generator"),
 			run:      func(ctx context.Context, _ Args) (any, error) { return runs(ctx) }},
-		{Name: "list_pipelines", Title: "Pipelines", Description: "Every pipeline with its desired state, versions, and the current or last deployment: its state, when that began, and the error if it is failing. unknown_since means Flink cannot be reached. A pipeline's consumer group is streamops.<slug> and its failed events are in the topic <slug>.dlq.",
+		{Name: "list_pipelines", Title: "Pipelines", Description: "Every pipeline with its desired state, versions, and the current or last deployment: its state, when that began, and the error if it is failing. unknown_since means Flink cannot be reached. A pipeline's consumer group is streamops.<slug> and its failed events are in the topic <slug>.dlq. open_failures counts the ones nobody has dealt with.",
 			describe: fixed("Looked at pipelines", "/pipelines"),
 			run:      func(ctx context.Context, _ Args) (any, error) { return pipelines(ctx) }},
+		{Name: "list_failures", Title: "Failed events", Description: "The events that a pipeline could not process, grouped by cause: the step, the error, how many, when, and the version that failed them last. blocking means that the pipeline is stopped on that event until a fix is deployed. The user can deploy a fix and replay a group on the linked page. You cannot.",
+			Params: []string{"pipeline"}, Required: []string{"pipeline"}, ReadsMessages: true, // PostgreSQL quotes values in its errors
+			describe: func(a Args) (string, string) { return "Looked at failed events of " + a.Pipeline, "/pipelines" },
+			run: func(ctx context.Context, a Args) (any, error) {
+				all, err := pipelines(ctx)
+				if err != nil {
+					return nil, err
+				}
+				for _, p := range all {
+					if p.Slug == a.Pipeline {
+						return failures(ctx, p.Id, api.FailureFilterOpen)
+					}
+				}
+				return nil, apperr.NotFound("Pipeline " + a.Pipeline)
+			}},
 		{Name: "read_messages", Title: "Messages", Description: "Messages from a topic, with key, headers and value. Newest first unless offset is given. `scanned` is how many were examined and `exhausted` is false when the search stopped early, so a count of matches may be partial.",
 			Params: []string{"topic", "partition", "offset", "contains", "limit"}, Required: []string{"topic"}, ReadsMessages: true,
 			describe: func(a Args) (string, string) {

@@ -205,7 +205,7 @@ function localInput(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 }
 
-const preview = (b: Bytes) => (b.encoding === "utf8" ? b.data : `${bytes(b.size)} of binary data`);
+export const preview = (b: Bytes) => (b.encoding === "utf8" ? b.data : `${bytes(b.size)} of binary data`);
 
 function Value({ value }: { value?: Bytes }) {
   if (!value) return <span className="muted">Null (tombstone)</span>;
@@ -220,7 +220,6 @@ function Value({ value }: { value?: Bytes }) {
 
 function Detail({ topic, id, close }: { topic: string; id: string; close: () => void }) {
   const [partition, offset] = id.split(":").map(Number);
-  const [raw, setRaw] = useState(false);
   const query = useQuery({
     queryKey: ["message", topic, id],
     staleTime: Infinity,
@@ -232,8 +231,6 @@ function Detail({ topic, id, close }: { topic: string; id: string; close: () => 
     },
   });
   const m: Message | null | undefined = query.data;
-  const text = m?.value?.encoding === "utf8" ? m.value.data : undefined;
-  const pretty = text !== undefined && !m?.value?.truncated ? indentJson(text) : null;
   return (
     <section className="panel detail" aria-label={`Message at partition ${partition}, offset ${offset}`}>
       <header>
@@ -251,29 +248,42 @@ function Detail({ topic, id, close }: { topic: string; id: string; close: () => 
               <tr><td className="muted">Size</td><td>{m.value ? bytes(m.value.size) : "Null value"}</td></tr>
             </tbody>
           </table>
-          <h3>Headers</h3>
-          {m.headers.length === 0 ? <p className="pad muted">None</p> : (
-            <table>
-              <tbody>
-                {m.headers.map((h, i) => (
-                  <tr key={i}><td className="mono muted nowrap">{h.key}</td><td className="mono">{preview(h.value)}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <header className="actions pad" style={{ justifyContent: "space-between" }}>
-            <h3 style={{ padding: 0 }}>Value</h3>
-            {pretty !== null && <button className="plain" onClick={() => setRaw(!raw)}>{raw ? "Show formatted" : "Show raw"}</button>}
-          </header>
-          {text !== undefined && !m.value?.truncated && looksBroken(text) && (
-            <p className="pad error-text" style={{ paddingTop: 0 }}>Not valid JSON. {jsonError(text)}</p>
-          )}
-          {m.value?.truncated && <p className="pad muted" style={{ paddingTop: 0 }}>Showing the first {bytes(1024 * 1024)}.</p>}
-          {m.value && <pre>{text !== undefined ? (raw ? text : pretty ?? text) : m.value.data}</pre>}
-          {m.value?.encoding === "base64" && <p className="pad muted">Binary data, shown as Base64.</p>}
+          <Content headers={m.headers} value={m.value} />
         </div>
       )}
     </section>
+  );
+}
+
+/** What is inside an event, with a reason if it is not valid JSON. */
+export function Content({ headers, value, missing }: { headers: Message["headers"]; value?: Bytes; missing?: string }) {
+  const [raw, setRaw] = useState(false);
+  const text = value?.encoding === "utf8" ? value.data : undefined;
+  const pretty = text !== undefined && !value?.truncated ? indentJson(text) : null;
+  return (
+    <>
+      <h3>Headers</h3>
+      {headers.length === 0 ? <p className="pad muted">None</p> : (
+        <table>
+          <tbody>
+            {headers.map((h, i) => (
+              <tr key={i}><td className="mono muted nowrap">{h.key}</td><td className="mono">{preview(h.value)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <header className="actions pad" style={{ justifyContent: "space-between" }}>
+        <h3 style={{ padding: 0 }}>Value</h3>
+        {pretty !== null && <button className="plain" onClick={() => setRaw(!raw)}>{raw ? "Show formatted" : "Show raw"}</button>}
+      </header>
+      {missing && <p className="pad muted" style={{ paddingTop: 0 }}>{missing}</p>}
+      {text !== undefined && !value?.truncated && looksBroken(text) && (
+        <p className="pad error-text" style={{ paddingTop: 0 }}>Not valid JSON. {jsonError(text)}</p>
+      )}
+      {value?.truncated && <p className="pad muted" style={{ paddingTop: 0 }}>Showing the first {bytes(1024 * 1024)}.</p>}
+      {value && <pre>{text !== undefined ? (raw ? text : pretty ?? text) : value.data}</pre>}
+      {value?.encoding === "base64" && <p className="pad muted">Binary data, shown as Base64.</p>}
+    </>
   );
 }
 

@@ -57,12 +57,13 @@ public final class Main {
                 List<String> from = job.spec().edges().stream().filter(e -> e.get(1).equals(node.id())).map(e -> e.get(0)).toList();
                 if (!outputs.keySet().containsAll(from)) return false;
                 DataStream<Event> in = from.stream().map(outputs::get).reduce((a, b) -> a.union(b)).orElse(null);
+                Route route = Route.of(job.spec(), node.id());
                 switch (node.kind()) {
                     case "source.kafka" -> outputs.put(node.id(), source(env, job, node, kafka));
-                    case "sink.kafka" -> in.sinkTo(kafkaSink(kafka, new Output(node.text("topic")))).name(node.id()).uid(node.id());
-                    case "sink.postgres" -> failures.add(in.transform(node.id(), TypeInformation.of(Failure.class), new PostgresSink(node)).uid(node.id()));
+                    case "sink.kafka" -> in.sinkTo(kafkaSink(kafka, new Output(node.text("topic"), route))).name(node.id()).uid(node.id());
+                    case "sink.postgres" -> failures.add(in.transform(node.id(), TypeInformation.of(Failure.class), new PostgresSink(node, route)).uid(node.id()));
                     default -> {
-                        SingleOutputStreamOperator<Event> out = in.process(new Processor(node), TypeInformation.of(Event.class)).name(node.id()).uid(node.id());
+                        SingleOutputStreamOperator<Event> out = in.process(new Processor(node, route), TypeInformation.of(Event.class)).name(node.id()).uid(node.id());
                         failures.add(out.getSideOutput(Processor.FAILED));
                         outputs.put(node.id(), out);
                     }
@@ -79,17 +80,20 @@ public final class Main {
      * Starts from a snapshot if there is one, else from the group's committed offsets.
      * The control plane commits those before the first start when a pipeline begins at
      * "latest", so a crash before the first checkpoint skips nothing.
+     *
+     * <p>It also reads the replay topic. One source for both keeps the job a single
+     * chain, and a snapshot from before replays existed still fits.
      */
     private static DataStream<Event> source(StreamExecutionEnvironment env, Job job, Node node, Properties kafka) {
         String topic = node.text("topic");
         KafkaSource<Event> source = KafkaSource.<Event>builder()
                 .setProperties(kafka)
-                .setTopics(topic)
+                .setTopics(topic, job.replayTopic())
                 .setGroupId(job.group())
                 .setClientIdPrefix(job.group() + "." + job.deploymentId())
                 .setStartingOffsets(OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST))
                 .setProperty("partition.discovery.interval.ms", "30000")
-                .setDeserializer(new Input())
+                .setDeserializer(new Input(job.replayTopic()))
                 .build();
         // The topic is part of the ID, because a restored source would go on reading its old topic.
         return env.fromSource(source, WatermarkStrategy.noWatermarks(), node.id()).uid(node.id() + ":" + topic);
@@ -106,10 +110,11 @@ public final class Main {
                 .build();
     }
 
-    static final class Input implements KafkaRecordDeserializationSchema<Event> {
+    record Input(String replayTopic) implements KafkaRecordDeserializationSchema<Event> {
         @Override
         public void deserialize(ConsumerRecord<byte[], byte[]> record, Collector<Event> out) {
-            out.collect(Event.of(record));
+            Event e = record.topic().equals(replayTopic) ? Event.replayed(record) : Event.of(record);
+            if (e != null) out.collect(e);
         }
 
         @Override
@@ -118,9 +123,10 @@ public final class Main {
         }
     }
 
-    record Output(String topic) implements KafkaRecordSerializationSchema<Event> {
+    record Output(String topic, Route route) implements KafkaRecordSerializationSchema<Event> {
         @Override
         public ProducerRecord<byte[], byte[]> serialize(Event e, KafkaSinkContext context, Long timestamp) {
+            if (!route.admits(e)) return null; // the sink writes nothing for it
             return new ProducerRecord<>(topic, null, null, e.key, e.output(), e.headers());
         }
     }

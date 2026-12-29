@@ -39,11 +39,17 @@ public class Failure {
         add(headers, "origin", event.origin());
         add(headers, "origin-ts", Long.toString(event.timestamp));
         add(headers, "version", versionId);
+        if (event.replayId != null) add(headers, "passed", Boolean.toString(event.passed));
         return new ProducerRecord<>(topic, null, null, event.key, event.value, headers);
     }
 
     private static void add(Headers headers, String name, String value) {
         headers.add(PREFIX + name, value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A replayed event never stops the job: it already waits in a safe place. */
+    boolean stops(boolean onError) {
+        return onError && event.replayId == null;
     }
 
     /** Stops the job. The control plane finds the event from this message. */

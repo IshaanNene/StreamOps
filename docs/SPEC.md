@@ -1,6 +1,6 @@
 # StreamOps technical specification
 
-Status: 28 December 2026. Milestones 1 and 2 are built. Milestones 3 to 7 are not. Connectors, bring-your-own-cloud and the assistant are designed in [PLATFORM.md](PLATFORM.md).
+Status: 29 December 2026. Milestones 1 to 3 are built. Milestones 4 to 7 are not. Connectors, bring-your-own-cloud and the assistant are designed in [PLATFORM.md](PLATFORM.md).
 
 StreamOps is a self-hosted control plane for streaming data pipelines. It runs real Kafka, Flink and Spark, and gives an operator one place to build a pipeline, see why it broke, fix it, and replay what failed.
 
@@ -204,14 +204,14 @@ Every event carries Kafka headers. The payload is never modified to add them.
 | `traceparent` | W3C trace context |
 | `streamops-event-ts` | Business event time, used for ordering |
 | `streamops-replay-id`, `streamops-replay-node` | Present only on replayed events |
-| `streamops-origin` | Original `topic:partition:offset`, present only on replayed events |
+| `streamops-origin`, `streamops-origin-ts` | Original `topic:partition:offset` and the time it was written, present only on replayed events |
 
 ### 4.3 Topics
 
 For pipeline `order-pricing`, StreamOps creates:
 
 - `order-pricing.dlq`: failed events with original key and bytes, plus error headers.
-- `order-pricing.replay`: read only by this pipeline.
+- `order-pricing.replay`: read only by this pipeline, through the same Flink source as its own topic. No other pipeline can use it as a source or sink.
 
 Consumer groups are named `streamops.<slug>`.
 
@@ -229,9 +229,9 @@ If a batched database write hits a constraint violation, the sink retries the ro
 `onError` has two values:
 
 - **`dlq`** (default): divert the event and continue.
-- **`fail`**: stop on it. The job restarts, reads the same event and fails again. Lag grows and the sink goes stale. This is right when skipping an event would be worse than stopping.
+- **`fail`**: stop on it. The job restarts, reads the same event and fails again. Lag grows and the sink goes stale. This is right when skipping an event would be worse than stopping. A replayed event never stops the job: it was already skipped once, so it goes back to the DLQ.
 
-With `fail`, the runner throws an exception containing the event ID, node and coordinates as JSON. The control plane reads it from Flink's exceptions endpoint, fetches the original bytes from Kafka, and records a **blocking** failure.
+With `fail`, the runner throws an exception containing the event ID, node and coordinates as JSON. The control plane reads it from Flink's exceptions endpoint, reads the original bytes from Kafka when you open it, and records a **blocking** failure.
 
 ### 4.5 Delivery guarantees
 
@@ -264,21 +264,26 @@ Failures are grouped by a **fingerprint**: a hash of node, error class, and mess
 ### 5.3 Replay
 
 1. **Select** failures by group, time range or individual event.
-2. **Dry-run.** The control plane runs the failed payloads through the target version's validate, filter and map nodes. It reports how many would pass, be filtered, or fail again. It warns if the target version is the one that failed. Sinks are not exercised, and the UI says so.
-3. **Produce** to the pipeline's replay topic with original key and bytes, ordered by source partition and offset, at the chosen rate.
-4. **Process.** The runner reads the replay topic as a second source. Only sinks downstream of `streamops-replay-node` write, so a branch that already succeeded is not repeated.
+2. **Dry-run.** The control plane runs the failed payloads through the target version's validate, filter and map nodes. It reports how many would pass, be filtered, or fail again. It warns if the target version is the one that failed. Sinks are not exercised, and the UI says so. One replay holds up to 50,000 events, and says how many it left out.
+3. **Produce** to the pipeline's replay topic with original key and bytes, ordered by source partition and offset, at the chosen rate. This happens only while the target version runs. Otherwise the replay waits, and says for what.
+4. **Process.** The runner's Kafka source reads the replay topic next to the source topic. Only sinks downstream of `streamops-replay-node` write, so a branch that already succeeded is not repeated.
 5. **Verify** each event and record its outcome.
 
 | Outcome | Meaning | Failure becomes |
 |---|---|---|
 | `applied` | Written to the sink | resolved |
 | `superseded` | The sink already held this event or a newer one for the same key, so nothing was overwritten | resolved |
+| `filtered` | A filter dropped it, as the dry-run said | resolved |
+| `failed_later` | Passed the node it failed at, then failed at a later one | resolved, and a new one is opened at the later node |
 | `failed_again` | Failed at the same node | open, count increased |
-| `unconfirmed` | No evidence before the timeout | open |
+| `unconfirmed` | No evidence before the timeout | as it was before the replay |
+| `cancelled` | Not sent, because the replay was cancelled | as it was before the replay |
 
-If a replayed event passes its original node and fails at a later one, the original failure is resolved and a new one is opened at the later node.
+A cancelled replay stops sending. Events that were already sent still get their outcome.
 
-**How outcomes are proven.** A replay is not successful because it was sent. For PostgreSQL, the sink writes the row and a ledger entry in one transaction, and the control plane reads the ledger. For Kafka, the control plane reads the sink topic from offsets captured before the replay and looks for the replay header. Other sinks report `unconfirmed`.
+An event that was fixed can be replayed again. A table then reports `superseded`. A Kafka topic gets a second copy, so it reports `applied`, and the UI warns about it first.
+
+**How outcomes are proven.** A replay is not successful because it was sent. For PostgreSQL, the sink writes the row and a ledger entry in one transaction, and the control plane reads the ledger. For Kafka, the control plane reads the sink topic from offsets captured before the replay and looks for the replay header. An event counts as `applied` only when every sink it should reach has it. The control plane decides this once Flink has committed its position past the event, so nothing is still on its way.
 
 The sink-side statement, run per replayed event:
 
@@ -293,13 +298,15 @@ WITH written AS (
         WHERE (o.event_ts, o.event_id) < (excluded.event_ts, excluded.event_id)
     RETURNING 1
 )
-INSERT INTO streamops_replay_ledger (replay_id, event_id, outcome)
-SELECT :'replay_id', :'event_id',
+INSERT INTO streamops_replay_ledger (replay_id, node_id, origin, event_id, outcome)
+SELECT :'replay_id', 'store', :'origin', :'event_id',
        CASE WHEN EXISTS (SELECT 1 FROM written) THEN 'applied' ELSE 'superseded' END
-ON CONFLICT (replay_id, event_id) DO NOTHING;
+ON CONFLICT (replay_id, node_id, origin) DO NOTHING;
 ```
 
-`DO NOTHING` matters: if Flink restarts and repeats the write, the first outcome stands. Normal events use the same upsert without the ledger.
+`DO NOTHING` matters: if Flink restarts and repeats the write, the first outcome stands. Normal events use the same upsert without the ledger. The key is the origin, not the event ID, because a producer may send the same ID twice.
+
+If the table is missing, a replayed event goes back to the DLQ with that reason. Normal events are not affected.
 
 **Crash safety.** Producing to Kafka and updating PostgreSQL cannot be atomic. On restart, the control plane scans the replay topic for the replay ID, marks what was already sent, and continues. A duplicate send is harmless for PostgreSQL. For a Kafka sink it can produce a duplicate, which is the existing at-least-once guarantee.
 
@@ -362,10 +369,12 @@ CREATE TABLE orders (
 );
 CREATE TABLE streamops_replay_ledger (
     replay_id     uuid NOT NULL,
+    node_id       text NOT NULL,
+    origin        text NOT NULL,
     event_id      text NOT NULL,
     outcome       text NOT NULL CHECK (outcome IN ('applied', 'superseded')),
     committed_at  timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (replay_id, event_id)
+    PRIMARY KEY (replay_id, node_id, origin)
 );
 ```
 
@@ -399,10 +408,12 @@ Base path `/api/v1`, JSON. [openapi.yaml](../spec/openapi.yaml) describes what i
 | `POST /pipelines/{id}/stop`, `POST /pipelines/{id}/restart` | Lifecycle |
 | `GET /pipelines/{id}/job` | Job graph, checkpoints, backpressure, exceptions |
 | `GET /pipelines/{id}/failure-groups` | Failures by fingerprint |
-| `GET /failures/{id}` | Payload, error, coordinates, trace |
-| `POST /failures/discard` | Body: IDs and a required reason |
+| `GET /pipelines/{id}/failures` | Failures one by one, filtered by status and fingerprint |
+| `GET /failures/{id}` | Payload, error, coordinates, trace, earlier replays |
+| `POST /failures/discard` | Body: a selection and a required reason |
 | `POST /replays` | Create a draft and run the dry-run |
 | `POST /replays/{id}/start`, `POST /replays/{id}/cancel` | Control |
+| `GET /pipelines/{id}/replays` | Started replays, newest first |
 | `GET /replays/{id}`, `GET /replays/{id}/items` | Progress, outcomes |
 | `GET /journeys?event_id=` | One event across topics, job, sink and replays; also accepts `trace_id` or `topic`, `partition` and `offset` |
 | `GET /logs`, `GET /traces/{trace_id}` | Search, trace detail |
@@ -430,13 +441,13 @@ Example, creating a replay:
   "state": "draft",
   "preflight": {
     "selected": 1204, "would_pass": 1201, "would_filter": 0, "would_fail": 3,
-    "payload_expired": 0, "same_version_as_failure": false,
+    "payload_expired": 0, "left_out": 0, "same_version_as_failure": false,
     "not_checked": ["store"]
   }
 }
 ```
 
-The selection is resolved to a fixed list of events when the draft is created. Failures that arrive later are not added.
+A selection can name fingerprints, IDs and a time range, and picks open failures unless `status` is `resolved`. It is resolved to a fixed list of events when the draft is created. Failures that arrive later are not added.
 
 ## 8. Console
 
@@ -537,8 +548,9 @@ docs/
 - Unit tests for the reconciler, fingerprints, outcomes and incident rules, using fake adapters.
 - Integration tests against real Kafka and PostgreSQL containers.
 - [pipelines.py](../deploy/test/pipelines.py) kills the TaskManager, the JobManager and the control plane in a running stack, and then counts every order.
+- [replay.py](../deploy/test/replay.py) runs the example in 4.1 from its first failure to a proven replay, and kills the control plane and the TaskManager in the middle of it.
 - One end-to-end test runs the core loop from generator to verified replay. It must pass before a milestone closes.
-- Crash tests stop the reconciler at random points of a deploy, against a simulated Flink, and check that exactly one job is left. Replay gets the same tests in milestone 3.
+- Crash tests stop the reconciler at random points of a deploy, against a simulated Flink, and check that exactly one job is left. The same test kills the control plane at random points of a replay, against a real Kafka and PostgreSQL.
 
 ## 12. Implementation plan
 
@@ -560,7 +572,7 @@ Each milestone ends with something that can be demonstrated.
 
 **Done when:** a pipeline built in the UI writes orders to PostgreSQL. Killing the TaskManager mid-run loses nothing. An upgrade resumes from its savepoint. Killing the control plane mid-deploy leaves exactly one job.
 
-### Milestone 3: Failures and replay
+### Milestone 3: Failures and replay (built)
 
 - DLQ ingestion, blocking failures, grouping, failure detail.
 - Dry-run, replay, ledger, verification, cancel and resume.

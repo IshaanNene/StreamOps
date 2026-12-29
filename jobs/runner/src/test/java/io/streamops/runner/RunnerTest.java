@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
@@ -86,6 +88,47 @@ class RunnerTest {
         assertTrue(header(r, Failure.PREFIX + "message").length() < 2100);
     }
 
+    private static final String REPLAY = "0190a5b0-0000-7000-8000-000000000000";
+
+    private static Event replayed(String node, String... more) {
+        List<String> headers = new ArrayList<>(List.of(Event.REPLAY, REPLAY, Event.REPLAY_NODE, node, Event.ORIGIN, "payments:7:9", Event.ORIGIN_TIME, "1000", "mine", "x"));
+        headers.addAll(List.of(more));
+        ConsumerRecord<byte[], byte[]> r = new ConsumerRecord<>("p.replay", 0, 5, utf8("k"), utf8("{\"a\":1}"));
+        for (int i = 0; i < headers.size(); i += 2) r.headers().add(headers.get(i), utf8(headers.get(i + 1)));
+        return Event.replayed(r);
+    }
+
+    @Test
+    void aReplayedEventIsTheOriginalAgain() throws Exception {
+        Event in = replayed("m");
+        assertEquals("payments:7:9", in.id());
+        assertEquals(Instant.ofEpochMilli(1000), in.time());
+        Event out = new Route("m", new HashSet<>(List.of("m"))).after(step("{\"id\":\"m\",\"kind\":\"map\",\"config\":{\"set\":{\"a\":\"2\"}}}").apply(in));
+        assertTrue(out.passed);
+        assertFalse(in.passed, "the event another branch holds was changed");
+        assertEquals("{\"a\":2}", new String(out.output(), StandardCharsets.UTF_8));
+        ProducerRecord<byte[], byte[]> r = new Failure(out, "store", new EventException("x", "y")).record("p.dlq", "v1");
+        assertEquals("true", header(r, Failure.PREFIX + "passed"));
+        assertEquals("payments:7:9", header(r, Failure.PREFIX + "origin"));
+        assertEquals(REPLAY, header(r, Event.REPLAY));
+        assertEquals("m", header(r, Event.REPLAY_NODE));
+        assertEquals("1000", header(r, Event.ORIGIN_TIME));
+        assertFalse(new Failure(out, "store", new EventException("x", "y")).stops(true), "a replay stopped the job");
+        assertTrue(new Failure(event("{}"), "store", new EventException("x", "y")).stops(true));
+    }
+
+    @Test
+    void replayHeadersCountOnlyInTheReplayTopic() {
+        // The output of a pipeline that was replaying, read by another pipeline.
+        Event in = event("{}", Event.REPLAY, REPLAY, Event.REPLAY_NODE, "m", Event.ORIGIN, "payments:7:9", Event.ORIGIN_TIME, "1000");
+        assertNull(in.replayId);
+        assertEquals("orders:3:42", in.id());
+        assertNull(in.headers().lastHeader(Event.REPLAY));
+        assertNull(in.headers().lastHeader(Event.ORIGIN));
+        assertNull(header(new Failure(in, "m", new EventException("x", "y")).record("p.dlq", "v1"), Failure.PREFIX + "passed"));
+        for (String[] bad : new String[][] {{Event.REPLAY, "x"}, {Event.ORIGIN, "payments:7"}, {Event.ORIGIN, "payments:7:x"}, {Event.ORIGIN_TIME, ""}}) assertNull(replayed("m", bad), bad[0]);
+    }
+
     @Test
     void onlyBadDataIsBlamedOnTheEvent() {
         for (String s : List.of("22P02", "22003", "23502", "23505")) assertTrue(PostgresSink.isBadData(s), s);
@@ -130,7 +173,9 @@ class RunnerTest {
                  "edges":[["in","keep"],["keep","copy"],["keep","store"]]}}""";
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         Main.build(env, Json.MAPPER.readValue(spec, Job.class));
-        String plan = env.getStreamGraph().getStreamingPlanAsJSON();
+        var graph = env.getStreamGraph();
+        String plan = graph.getStreamingPlanAsJSON();
         for (String name : List.of("in", "keep", "copy", "store", "dead-letters")) assertTrue(plan.contains(name), name + " is not in " + plan);
+        graph.getJobGraph(); // serializes every operator, as deploying does
     }
 }

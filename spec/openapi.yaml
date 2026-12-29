@@ -23,8 +23,10 @@ paths:
       operationId: streamEvents
       summary: Server-sent events
       description: >
-        Event names are `overview` (an Overview), `generator` (a GeneratorRun)
-        and `operation` (an Operation). An Overview is sent on connect.
+        Event names are `overview` (an Overview), `generator` (a GeneratorRun),
+        `operation` (an Operation), `pipeline` (a Pipeline), `replay` (a Replay)
+        and `failures` (only a pipeline_id, whose failures changed). An Overview
+        is sent on connect.
       responses:
         "200":
           description: An endless stream.
@@ -262,6 +264,130 @@ paths:
         "200":
           description: Read from Flink and Kafka on each request.
           content: {application/json: {schema: {$ref: "#/components/schemas/PipelineJob"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/failure-groups:
+    get:
+      operationId: listFailureGroups
+      summary: Failed events, grouped by step and kind of error
+      parameters:
+        - {$ref: "#/components/parameters/Id"}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/FailureFilter"}}
+      responses:
+        "200":
+          description: The 200 groups that failed most recently.
+          content: {application/json: {schema: {$ref: "#/components/schemas/FailureGroupList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/failures:
+    get:
+      operationId: listFailures
+      parameters:
+        - {$ref: "#/components/parameters/Id"}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/FailureFilter"}}
+        - {name: fingerprint, in: query, schema: {type: string}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        "200":
+          description: Most recent first.
+          content: {application/json: {schema: {$ref: "#/components/schemas/FailureList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /pipelines/{id}/replays:
+    get:
+      operationId: listReplays
+      parameters:
+        - {$ref: "#/components/parameters/Id"}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        "200":
+          description: Newest first. Drafts that were never started are left out.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ReplayList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /failures/{id}:
+    get:
+      operationId: getFailure
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: One failed event with its original content and every attempt to replay it.
+          content: {application/json: {schema: {$ref: "#/components/schemas/FailureDetail"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /failures/discard:
+    post:
+      operationId: discardFailures
+      summary: Give up on failed events, with a reason
+      description: They stay on record and in the dead letter topic. Events that are being replayed are left alone.
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/DiscardRequest"}}}
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /replays:
+    post:
+      operationId: createReplay
+      summary: Choose failed events and try them against a version
+      description: >
+        Nothing is sent. The answer holds the result of running each event
+        through the version's validate, filter and map nodes. The choice of
+        events is fixed now, so failures that arrive later are not included.
+        A blocking failure is a 409, because Flink reads that event again by itself.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CreateReplayRequest"}}}
+      responses:
+        "201":
+          description: A draft. Start it to send the events that would not fail again.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Replay"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /replays/{id}:
+    get:
+      operationId: getReplay
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: The replay with its progress.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Replay"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /replays/{id}/items:
+    get:
+      operationId: listReplayItems
+      parameters:
+        - {$ref: "#/components/parameters/Id"}
+        - {name: state, in: query, schema: {$ref: "#/components/schemas/ReplayItemState"}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        "200":
+          description: The events in the order they are sent.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ReplayItemList"}}}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /replays/{id}/start:
+    post:
+      operationId: startReplay
+      description: The version must be running. A pipeline replays one selection at a time.
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /replays/{id}/cancel:
+    post:
+      operationId: cancelReplay
+      description: Stops sending. Events already sent are still followed to their outcome.
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {$ref: "#/components/responses/Accepted"}
         default: {$ref: "#/components/responses/Problem"}
 
   /sinks/postgres/tables:
@@ -684,7 +810,7 @@ components:
 
     Pipeline:
       type: object
-      required: [id, slug, name, desired_state, latest_version, created_at]
+      required: [id, slug, name, desired_state, latest_version, open_failures, created_at]
       properties:
         id: {type: string, format: uuid}
         slug: {type: string}
@@ -692,6 +818,7 @@ components:
         desired_state: {type: string, enum: [running, stopped]}
         desired_version: {type: integer}
         latest_version: {type: integer}
+        open_failures: {type: integer, format: int64, description: "Failed events that are neither fixed nor discarded."}
         created_at: {type: string, format: date-time}
         deployment:
           description: The current deployment, or the last one. Missing if it was never deployed.
@@ -790,6 +917,220 @@ components:
         processing_lag: {type: integer, format: int64, description: Events the source has yet to read. Missing while the job restarts.}
         committed_lag: {type: integer, format: int64, description: Events after the last checkpoint. It rises and falls with the checkpoint interval.}
 
+    FailureFilter:
+      type: string
+      enum: [open, resolved, discarded]
+      default: open
+      description: Open includes events that are being replayed.
+
+    FailureGroup:
+      type: object
+      required: [fingerprint, node_id, disposition, error_class, error_message, count, replaying, first_failed_at, last_failed_at, last_version]
+      properties:
+        fingerprint: {type: string}
+        node_id: {type: string}
+        disposition: {$ref: "#/components/schemas/Disposition"}
+        error_class: {type: string}
+        error_message: {type: string, description: From the event that failed last.}
+        count: {type: integer, format: int64}
+        replaying: {type: integer, format: int64}
+        first_failed_at: {type: string, format: date-time}
+        last_failed_at: {type: string, format: date-time}
+        last_version: {type: integer}
+
+    Disposition:
+      type: string
+      enum: [dead_letter, blocking]
+      description: >
+        dead_letter: set aside while the pipeline went on. Deploy a fix, then replay.
+        blocking: the pipeline is stopped on it. Deploy a fix and Flink reads it again.
+
+    FailureGroupList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/FailureGroup"}}
+
+    Failure:
+      type: object
+      required: [id, pipeline_id, node_id, disposition, status, event_id, source_topic, source_partition, source_offset, source_ts, error_class, error_message, fingerprint, failure_count, first_failed_at, last_failed_at, first_version, last_version]
+      properties:
+        id: {type: string, format: uuid}
+        pipeline_id: {type: string, format: uuid}
+        node_id: {type: string}
+        disposition: {$ref: "#/components/schemas/Disposition"}
+        status: {type: string, enum: [open, replaying, resolved, discarded]}
+        event_id: {type: string}
+        trace_id: {type: string}
+        source_topic: {type: string}
+        source_partition: {type: integer, format: int32}
+        source_offset: {type: integer, format: int64}
+        source_ts: {type: string, format: date-time}
+        error_class: {type: string}
+        error_message: {type: string}
+        fingerprint: {type: string}
+        failure_count: {type: integer}
+        first_failed_at: {type: string, format: date-time}
+        last_failed_at: {type: string, format: date-time}
+        first_version: {type: integer}
+        last_version: {type: integer}
+        resolved_at: {type: string, format: date-time, description: When it was fixed or discarded.}
+        discard_reason: {type: string}
+
+    FailureList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Failure"}}
+        next_cursor: {type: string}
+
+    FailureDetail:
+      type: object
+      required: [failure, payload_state, headers, attempts]
+      properties:
+        failure: {$ref: "#/components/schemas/Failure"}
+        key: {$ref: "#/components/schemas/Bytes"}
+        payload: {$ref: "#/components/schemas/Bytes"}
+        payload_state:
+          type: string
+          enum: [available, "null", expired]
+          description: Expired means that it was too large to keep and Kafka has deleted it since.
+        headers: {type: array, items: {$ref: "#/components/schemas/Header"}}
+        attempts: {type: array, items: {$ref: "#/components/schemas/ReplayAttempt"}, description: Newest first.}
+
+    ReplayAttempt:
+      type: object
+      required: [replay_id, version, state, at]
+      properties:
+        replay_id: {type: string, format: uuid}
+        version: {type: integer}
+        state: {$ref: "#/components/schemas/ReplayItemState"}
+        error: {type: string}
+        at: {type: string, format: date-time}
+
+    FailureSelection:
+      type: object
+      description: Every condition given must match. An empty selection means every open failure.
+      properties:
+        status: {type: string, enum: [open, resolved], default: open, description: Resolved sends events again that an earlier replay already fixed.}
+        ids: {type: array, maxItems: 1000, items: {type: string, format: uuid}}
+        fingerprints: {type: array, maxItems: 200, items: {type: string}}
+        failed_after: {type: string, format: date-time}
+        failed_before: {type: string, format: date-time}
+
+    DiscardRequest:
+      type: object
+      required: [pipeline_id, selection, reason]
+      properties:
+        pipeline_id: {type: string, format: uuid}
+        selection: {$ref: "#/components/schemas/FailureSelection"}
+        reason: {type: string, minLength: 1, maxLength: 500}
+
+    CreateReplayRequest:
+      type: object
+      required: [pipeline_id, target_version_id, selection]
+      properties:
+        pipeline_id: {type: string, format: uuid}
+        target_version_id: {type: string, format: uuid}
+        selection: {$ref: "#/components/schemas/FailureSelection"}
+        rate_per_second: {type: integer, minimum: 1, maximum: 10000, default: 100}
+
+    ReplayPreflight:
+      type: object
+      required: [selected, would_pass, would_filter, would_fail, payload_expired, left_out, same_version_as_failure, not_checked, failures]
+      properties:
+        selected: {type: integer}
+        would_pass: {type: integer}
+        would_filter: {type: integer, description: A filter would drop them. That also resolves the failure.}
+        would_fail: {type: integer, description: They are not sent.}
+        payload_expired: {type: integer, description: "Too large to keep, and Kafka has deleted them since. They are not sent."}
+        left_out: {type: integer, description: Matching events beyond the most that one replay can hold.}
+        same_version_as_failure: {type: boolean, description: Some events last failed in this same version.}
+        not_checked: {type: array, items: {type: string}, description: "Sinks. Whether they accept an event is only known after sending it."}
+        failures: {type: array, items: {$ref: "#/components/schemas/PreflightFailure"}, description: "Why events would fail, most frequent first."}
+
+    PreflightFailure:
+      type: object
+      required: [node_id, message, count, failure_id]
+      properties:
+        node_id: {type: string}
+        message: {type: string}
+        count: {type: integer}
+        failure_id: {type: string, format: uuid, description: One of them.}
+
+    ReplayItemState:
+      type: string
+      enum: [queued, produced, applied, superseded, filtered, failed_again, failed_later, unconfirmed, cancelled]
+      description: >
+        applied: written to the sink. superseded: the sink already held this
+        event or a newer one for the same key. filtered: dropped by a filter, as
+        the dry run said. failed_again: did not get past the step it failed at.
+        failed_later: got past it and failed at a later step, which opened a new
+        failure. unconfirmed: no evidence before the timeout.
+
+    ReplayCounts:
+      type: object
+      required: [queued, produced, applied, superseded, filtered, failed_again, failed_later, unconfirmed, cancelled]
+      properties:
+        queued: {type: integer}
+        produced: {type: integer, description: "Sent, with no outcome yet."}
+        applied: {type: integer}
+        superseded: {type: integer}
+        filtered: {type: integer}
+        failed_again: {type: integer}
+        failed_later: {type: integer}
+        unconfirmed: {type: integer}
+        cancelled: {type: integer}
+
+    Replay:
+      type: object
+      required: [id, pipeline_id, pipeline_name, target_version_id, target_version, state, selection, rate_per_second, preflight, counts, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        pipeline_id: {type: string, format: uuid}
+        pipeline_name: {type: string}
+        target_version_id: {type: string, format: uuid}
+        target_version: {type: integer}
+        state: {type: string, enum: [draft, producing, verifying, completed, cancelled, failed]}
+        waiting_for: {type: string, description: Why it is not moving.}
+        selection: {$ref: "#/components/schemas/FailureSelection"}
+        rate_per_second: {type: integer}
+        preflight: {$ref: "#/components/schemas/ReplayPreflight"}
+        counts: {$ref: "#/components/schemas/ReplayCounts"}
+        created_at: {type: string, format: date-time}
+        started_at: {type: string, format: date-time}
+        cancelled_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time}
+
+    ReplayList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Replay"}}
+        next_cursor: {type: string}
+
+    ReplayItem:
+      type: object
+      required: [failure_id, event_id, node_id, source_topic, source_partition, source_offset, state, updated_at]
+      properties:
+        failure_id: {type: string, format: uuid}
+        event_id: {type: string}
+        node_id: {type: string}
+        source_topic: {type: string}
+        source_partition: {type: integer, format: int32}
+        source_offset: {type: integer, format: int64}
+        state: {$ref: "#/components/schemas/ReplayItemState"}
+        error: {type: string}
+        replay_offset: {type: integer, format: int64, description: Its place in the replay topic.}
+        updated_at: {type: string, format: date-time}
+
+    ReplayItemList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ReplayItem"}}
+        next_cursor: {type: string}
+
     SinkColumn:
       type: object
       required: [name, type, required]
@@ -821,7 +1162,7 @@ components:
       required: [id, kind, target_type, target_id, state, attempts, created_at]
       properties:
         id: {type: string, format: uuid}
-        kind: {type: string, enum: [topic.create, generator.start, generator.stop, pipeline.create, pipeline.save, pipeline.deploy, pipeline.stop, pipeline.restart]}
+        kind: {type: string, enum: [topic.create, generator.start, generator.stop, pipeline.create, pipeline.save, pipeline.deploy, pipeline.stop, pipeline.restart, failure.discard, replay.start, replay.cancel]}
         target_type: {type: string}
         target_id: {type: string}
         state: {type: string, enum: [queued, running, succeeded, failed, cancelled]}

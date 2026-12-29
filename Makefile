@@ -32,6 +32,7 @@ test-integration: ## Tests against a throwaway Kafka and PostgreSQL
 test-pipelines: ## Kills parts of the running stack and checks that no order is lost
 	docker compose up -d --build --wait
 	python3 deploy/test/pipelines.py
+	python3 deploy/test/replay.py
 
 site: ## Run the marketing site at http://localhost:3001
 	cd site && pnpm install && pnpm dev

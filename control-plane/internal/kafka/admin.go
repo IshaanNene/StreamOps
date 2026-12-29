@@ -1,5 +1,6 @@
 // Package kafka reads and administers the cluster. It never joins a consumer
-// group, so looking at a topic cannot disturb the applications using it.
+// group, so looking at a topic cannot disturb the applications using it. It
+// writes only to the replay topics that StreamOps creates.
 package kafka
 
 import (
@@ -47,6 +48,8 @@ func (c *Client) options() []kgo.Opt {
 		kgo.DialTimeout(2 * time.Second),
 		kgo.RequestRetries(2),
 		kgo.RetryTimeout(4 * time.Second),
+		kgo.ProducerBatchMaxBytes(10 << 20),
+		kgo.FetchMaxBytes(16 << 20), // the default would not fit in the container's memory
 	}, c.security...)
 }
 
@@ -213,9 +216,10 @@ func (c *Client) CreateTopic(ctx context.Context, name string, partitions int32,
 	return c.createTopic(ctx, name, partitions, configs)
 }
 
-// CreateDeadLetterTopic makes sure a pipeline's dead letter topic exists. It takes
-// larger messages than other topics, because a failed event gets extra headers.
-func (c *Client) CreateDeadLetterTopic(ctx context.Context, name string) error {
+// CreatePipelineTopic makes sure a pipeline's topic for failed or replayed events
+// exists. It takes larger messages than other topics, because these events get
+// extra headers. One partition keeps replayed events in order.
+func (c *Client) CreatePipelineTopic(ctx context.Context, name string) error {
 	_, err := c.createTopic(ctx, name, 1, map[string]*string{"max.message.bytes": kadm.StringPtr("10485760")})
 	return err
 }

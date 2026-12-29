@@ -1,4 +1,5 @@
-// Package sinkdb reads which tables a PostgreSQL sink can write to.
+// Package sinkdb reads which tables a PostgreSQL sink can write to, and what it
+// wrote about replayed events.
 package sinkdb
 
 import (
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/IshaanNene/StreamOps/control-plane/internal/api"
@@ -78,6 +80,33 @@ func (c *Catalog) Tables(ctx context.Context) ([]api.SinkTable, error) {
 			t.Problem = &why
 		}
 		return t, nil
+	})
+	if err != nil {
+		return nil, apperr.Unavailable("sink database", err)
+	}
+	return out, nil
+}
+
+// Outcomes reads the ledger that the sink keeps in the same transaction as the
+// rows. It returns the outcome at each sink node, for each event that has one.
+func (c *Catalog) Outcomes(ctx context.Context, replay uuid.UUID, origins []string) (map[string]map[string]string, error) {
+	conn, err := c.connect(ctx)
+	if err != nil {
+		return nil, apperr.Unavailable("sink database", err)
+	}
+	defer conn.Close(context.WithoutCancel(ctx))
+	rows, err := conn.Query(ctx, `SELECT origin, node_id, outcome FROM streamops_replay_ledger WHERE replay_id = $1 AND origin = ANY($2)`, replay, origins)
+	if err != nil {
+		return nil, apperr.Unavailable("sink database", err)
+	}
+	out := map[string]map[string]string{}
+	var origin, node, outcome string
+	_, err = pgx.ForEachRow(rows, []any{&origin, &node, &outcome}, func() error {
+		if out[origin] == nil {
+			out[origin] = map[string]string{}
+		}
+		out[origin][node] = outcome
+		return nil
 	})
 	if err != nil {
 		return nil, apperr.Unavailable("sink database", err)

@@ -12,12 +12,14 @@ final class Processor extends ProcessFunction<Event, Event> {
 
     /** As text, because a JSON tree is not serializable. */
     private final String node;
+    private final Route route;
     private transient Node parsed;
     private transient Step step;
     private transient Counter failed;
 
-    Processor(Node node) {
+    Processor(Node node, Route route) {
         this.node = Json.MAPPER.writeValueAsString(node);
+        this.route = route;
     }
 
     @Override
@@ -29,16 +31,17 @@ final class Processor extends ProcessFunction<Event, Event> {
 
     @Override
     public void processElement(Event event, Context context, Collector<Event> out) {
+        if (!route.admits(event)) return;
         Event result;
         try {
             result = step.apply(event);
         } catch (EventException e) {
             Failure failure = new Failure(event, parsed.id(), e);
-            if (parsed.stopsOnError()) throw failure.stop();
+            if (failure.stops(parsed.stopsOnError())) throw failure.stop();
             failed.inc();
             context.output(FAILED, failure);
             return;
         }
-        if (result != null) out.collect(result);
+        if (result != null) out.collect(route.after(result));
     }
 }

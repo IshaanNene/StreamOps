@@ -182,10 +182,9 @@ func TestPipelineNamesAreUnique(t *testing.T) {
 	wantCode(t, err, apperr.CodeNotFound)
 }
 
-func TestSinkCatalog(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+func sinkDatabase(t *testing.T) (string, *pgx.Conn) {
+	t.Helper()
+	ctx := context.Background()
 	url := env("TEST_DATABASE_URL", "postgres://test:test@127.0.0.1:35432/test")
 	conn := must[*pgx.Conn](t)(pgx.Connect(ctx, url))
 	defer conn.Close(ctx)
@@ -195,7 +194,14 @@ func TestSinkCatalog(t *testing.T) {
 	}
 	url = url[:strings.LastIndex(url, "/")+1] + name
 	db := must[*pgx.Conn](t)(pgx.Connect(ctx, url))
-	defer db.Close(ctx)
+	t.Cleanup(func() { db.Close(ctx) })
+	return url, db
+}
+
+func TestSinkCatalog(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url, db := sinkDatabase(t)
 	if _, err := db.Exec(ctx, `
 		CREATE TABLE good (id bigint GENERATED ALWAYS AS IDENTITY, a text NOT NULL, b text NOT NULL DEFAULT '', c text, double text GENERATED ALWAYS AS (a || a) STORED,
 			event_id text NOT NULL, event_ts timestamptz NOT NULL, gone text, UNIQUE (a, b));
